@@ -50,6 +50,14 @@ final class BpsPatcher {
         return data;
     }
 
+    static void validatePatch(byte[] bps) throws BpsException {
+        if (bps == null || bps.length < 16 || bps[0] != 'B' || bps[1] != 'P'
+                || bps[2] != 'S' || bps[3] != '1')
+            throw new BpsException("Select a compatible BPS1 extraction patch.");
+        if (crc32(bps, 0, bps.length - 4) != readU32(bps, bps.length - 4))
+            throw new BpsException("The selected patch is corrupt.");
+    }
+
     /** True if {@code src} is the exact ROM this patch was built against. */
     static boolean matchesSource(byte[] src, byte[] bps) {
         return bps.length >= 16 && crc32(src, 0, src.length) == readU32(bps, bps.length - 12);
@@ -85,7 +93,7 @@ final class BpsPatcher {
 
         if (srcSize != src.length)
             throw new BpsException("ROM is the wrong size (expected " + srcSize + " bytes).");
-        if (dstSize > Integer.MAX_VALUE)
+        if (dstSize <= 0 || dstSize > 16 * 1024 * 1024L)
             throw new BpsException("Patch target too large.");
 
         byte[] dst = new byte[(int) dstSize];

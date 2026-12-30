@@ -29,7 +29,7 @@ import java.io.InputStream;
  * Launcher activity. On first run the game assets ({@code zelda3_assets.dat})
  * aren't present, so we ask the user to point us at their Zelda 3 ROM, extract
  * the assets from it once (by applying the bundled {@code zelda3_assets.bps}
- * patch), and only then hand off to the SDL {@link MainActivity}. On every
+ * patch or importing a compatible local asset file), and only then hand off to the SDL {@link MainActivity}. On every
  * later launch the assets already exist and we go straight into the game.
  */
 public class SetupActivity extends Activity {
@@ -38,6 +38,9 @@ public class SetupActivity extends Activity {
     private static final String ASSETS_DAT = "zelda3_assets.dat";
     private static final String BUNDLED_BPS = "zelda3_assets.bps";
     private static final int REQUEST_PICK_ROM = 1001;
+    private static final int REQUEST_PICK_PATCH = 1002;
+    private static final int REQUEST_PICK_ASSETS = 1003;
+    private static final int MAX_INPUT_SIZE = 16 * 1024 * 1024;
 
     // A standard headered (.smc) dump is the unheadered ROM plus a 512-byte
     // copier header; strip it so the patch's CRC check lines up.
@@ -48,6 +51,9 @@ public class SetupActivity extends Activity {
 
     private TextView statusView;
     private Button selectButton;
+    private Button patchButton;
+    private Button importButton;
+    private byte[] selectedPatch;
     private ProgressBar spinner;
     private boolean working;
 
@@ -83,8 +89,8 @@ public class SetupActivity extends Activity {
 
         TextView text = new TextView(this);
         text.setText("The app failed to start. Please report this at "
-                + "github.com/samyost1/zelda3-android — a copy of the error was "
-                + "saved to Android/data/com.dishii.zelda3/files/crash.txt\n\n" + trace);
+                + "github.com/ocarina-of-code/link-to-the-past-2d-hd-for-android — a copy of the error was "
+                + "saved to Android/data/com.ooc.zelda3hd2d/files/crash.txt\n\n" + trace);
         text.setTextColor(Color.WHITE);
         text.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         text.setTypeface(android.graphics.Typeface.MONOSPACE);
@@ -187,12 +193,11 @@ public class SetupActivity extends Activity {
         root.addView(title);
 
         TextView blurb = new TextView(this);
-        blurb.setText("This game needs assets from your own copy of "
-                + "“The Legend of Zelda: A Link to the Past”.\n\n"
-                + "Select your ROM file below. It's read once to build the game "
-                + "assets — the ROM itself is never copied or kept.\n\n"
-                + "Playing a fan translation? Select the translated ROM first; "
-                + "you'll be asked for the original US ROM afterwards.");
+        blurb.setText("Game files are not included. Use files from your own lawfully obtained copy.\n\n"
+                + "Import a compatible zelda3_assets.dat file, or select your compatible local "
+                + "extraction patch and then your original US ROM. Files are processed locally; "
+                + "the ROM is never copied into the app.\n\n"
+                + "For fan translations, select the translated ROM first, then the original US ROM.");
         blurb.setTextColor(Color.parseColor("#C8C8D0"));
         blurb.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         blurb.setGravity(Gravity.CENTER);
@@ -218,6 +223,18 @@ public class SetupActivity extends Activity {
         });
         root.addView(selectButton);
 
+        patchButton = new Button(this);
+        patchButton.setText("Select local extraction patch (.bps)");
+        patchButton.setAllCaps(false);
+        patchButton.setOnClickListener(v -> pickFile(REQUEST_PICK_PATCH));
+        root.addView(patchButton);
+
+        importButton = new Button(this);
+        importButton.setText("Import existing game assets (.dat)");
+        importButton.setAllCaps(false);
+        importButton.setOnClickListener(v -> pickFile(REQUEST_PICK_ASSETS));
+        root.addView(importButton);
+
         spinner = new ProgressBar(this);
         spinner.setVisibility(View.GONE);
         LinearLayout.LayoutParams spinLp = new LinearLayout.LayoutParams(
@@ -242,6 +259,10 @@ public class SetupActivity extends Activity {
     }
 
     private void pickRom() {
+        pickFile(REQUEST_PICK_ROM);
+    }
+
+    private void pickFile(int request) {
         String action = Build.VERSION.SDK_INT >= 19
                 ? Intent.ACTION_OPEN_DOCUMENT
                 : Intent.ACTION_GET_CONTENT;
@@ -249,7 +270,7 @@ public class SetupActivity extends Activity {
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
         try {
-            startActivityForResult(intent, REQUEST_PICK_ROM);
+            startActivityForResult(intent, request);
         } catch (android.content.ActivityNotFoundException e) {
             setStatus("No file picker available on this device.");
         }
@@ -258,11 +279,12 @@ public class SetupActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != REQUEST_PICK_ROM || resultCode != RESULT_OK || data == null
-                || data.getData() == null) {
-            return;
+        if (resultCode != RESULT_OK || data == null || data.getData() == null || working) return;
+        if (requestCode == REQUEST_PICK_ROM) {
+            extractInBackground(data.getData());
+        } else if (requestCode == REQUEST_PICK_PATCH || requestCode == REQUEST_PICK_ASSETS) {
+            importInBackground(requestCode, data.getData());
         }
-        extractInBackground(data.getData());
     }
 
     private void extractInBackground(final Uri romUri) {
@@ -272,7 +294,7 @@ public class SetupActivity extends Activity {
         working = true;
         setStatus("");
         spinner.setVisibility(View.VISIBLE);
-        selectButton.setEnabled(false);
+        setButtonsEnabled(false);
 
         new Thread(new Runnable() {
             @Override
@@ -297,7 +319,7 @@ public class SetupActivity extends Activity {
                     public void run() {
                         working = false;
                         spinner.setVisibility(View.GONE);
-                        selectButton.setEnabled(true);
+                        setButtonsEnabled(true);
                         if (resultError != null) {
                             setStatus(resultError);
                         } else if (resultPrompt != null) {
@@ -328,12 +350,14 @@ public class SetupActivity extends Activity {
         byte[] rom = readUri(romUri);
         rom = stripCopierHeader(rom);
 
-        byte[] bps;
-        try {
-            bps = readAsset(BUNDLED_BPS);
-        } catch (IOException missing) {
-            throw new IOException("The local asset extraction patch is missing. "
-                    + "See the build requirements in the project's README.", missing);
+        byte[] bps = selectedPatch;
+        if (bps == null) {
+            try {
+                bps = readAsset(BUNDLED_BPS);
+            } catch (IOException missing) {
+                throw new IOException("Select your local extraction patch first, "
+                        + "or import your own compatible game assets file.", missing);
+            }
         }
         if (!BpsPatcher.matchesSource(rom, bps)) {
             pendingTranslation = TranslationExtractor.extract(rom);
@@ -346,6 +370,68 @@ public class SetupActivity extends Activity {
             dat = TranslationExtractor.addLanguage(dat, pendingTranslation);
         }
 
+        saveAssets(dir, dat);
+
+        if (pendingTranslation != null) {
+            // The assets are already on disk at this point, so a failure to
+            // write the ini must not fail the whole setup - the game still
+            // runs, just in English until Language is set by hand.
+            try {
+                setIniLanguage(dir, pendingTranslation.code);
+            } catch (IOException e) {
+                Log.e(TAG, "extracted the translation but couldn't set Language in zelda3.ini", e);
+            }
+            pendingTranslation = null;
+        }
+        return null;
+    }
+
+    private void setButtonsEnabled(boolean enabled) {
+        selectButton.setEnabled(enabled);
+        patchButton.setEnabled(enabled);
+        importButton.setEnabled(enabled);
+    }
+
+    private void importInBackground(final int request, final Uri uri) {
+        working = true;
+        setButtonsEnabled(false);
+        spinner.setVisibility(View.VISIBLE);
+        setStatus("");
+        new Thread(() -> {
+            String error = null;
+            try {
+                byte[] input = readUri(uri);
+                if (request == REQUEST_PICK_PATCH) {
+                    BpsPatcher.validatePatch(input);
+                    selectedPatch = input;
+                    pendingTranslation = null;
+                } else {
+                    File dir = getExternalFilesDir(null);
+                    if (dir == null) throw new IOException("External storage is unavailable.");
+                    dir.mkdirs();
+                    saveAssets(dir, input);
+                }
+            } catch (Exception e) {
+                error = e.getMessage() == null ? "Invalid or unreadable file." : e.getMessage();
+            }
+            final String resultError = error;
+            main.post(() -> {
+                working = false;
+                spinner.setVisibility(View.GONE);
+                setButtonsEnabled(true);
+                if (resultError != null) {
+                    setStatus(resultError);
+                } else if (request == REQUEST_PICK_PATCH) {
+                    setPrompt("Local extraction patch selected. Now choose your original US ROM.");
+                } else {
+                    launchGame();
+                }
+            });
+        }, "local-file-import").start();
+    }
+
+    private void saveAssets(File dir, byte[] dat) throws IOException {
+        AssetFileValidator.validate(dat);
         // Write to a temp file first so a crash mid-write can't leave a
         // truncated assets file that would look "ready" next launch.
         File out = new File(dir, ASSETS_DAT);
@@ -366,19 +452,6 @@ public class SetupActivity extends Activity {
             }
         }
         Log.i(TAG, "Wrote " + out + " (" + dat.length + " bytes)");
-
-        if (pendingTranslation != null) {
-            // The assets are already on disk at this point, so a failure to
-            // write the ini must not fail the whole setup - the game still
-            // runs, just in English until Language is set by hand.
-            try {
-                setIniLanguage(dir, pendingTranslation.code);
-            } catch (IOException e) {
-                Log.e(TAG, "extracted the translation but couldn't set Language in zelda3.ini", e);
-            }
-            pendingTranslation = null;
-        }
-        return null;
     }
 
     /**
@@ -476,6 +549,8 @@ public class SetupActivity extends Activity {
         byte[] buf = new byte[16 * 1024];
         int n;
         while ((n = in.read(buf)) != -1) {
+            if ((long) bos.size() + n > MAX_INPUT_SIZE)
+                throw new IOException("Selected file is too large (16 MiB maximum).");
             bos.write(buf, 0, n);
         }
         return bos.toByteArray();

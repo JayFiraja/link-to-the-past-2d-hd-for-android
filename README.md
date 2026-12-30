@@ -11,7 +11,7 @@ An unofficial Android adaptation of the community HD-2D remaster of *The Legend 
 
 [Dual-screen design](#built-for-dual-screen-android-handhelds) · [Features](#features) · [Screenshots](#screenshots) · [Requirements](#requirements) · [Installation](#installation) · [Build](#build) · [Performance](#performance) · [Credits](#credits)
 
-> **Development status:** The native ARM64 port runs on a physical AYN Thor Pro. Automated game-state and scene comparisons have passed. Full interactive acceptance, long-session thermal behavior, and compatibility with other Android devices are still being tested. This repository distributes source code, not a prepackaged game.
+> **Development status:** The native ARM64 port runs on a physical AYN Thor Pro. Automated game-state and scene comparisons have passed. Full interactive acceptance, long-session thermal behavior, and compatibility with other Android devices are still being tested. This repository provides the Android app and source code, not the original game or extracted game data.
 
 ## Built for dual-screen Android handhelds
 
@@ -58,48 +58,50 @@ The lower display tabs were exercised on actual Thor hardware. The companion int
 ## Requirements
 
 - A compatible **ARM64 Android device** supporting OpenGL ES 3.2, floating-point color attachments and float blending. The tested AYN Thor Pro meets these requirements.
-- Your own legally obtained, compatible original USA game file and the compatible, locally supplied asset-extraction input described below.
-- A locally built Android APK and a supported controller. The companion interface also supports touch.
-- Java 21, Android SDK 35 and Android NDK 27.2.12479018 for source builds (Gradle wrapper 8.9 / Android Gradle Plugin 8.5.2).
+- Your own lawfully obtained compatible game data: either an existing compatible game assets file or the original USA ROM plus a compatible local extraction patch.
+- The signed ARM64 Android APK from GitHub Releases and a supported controller. The companion interface also supports touch.
+- Optional for developers only: Java 21, Android SDK 35 and Android NDK 27.2.12479018 for source builds (Gradle wrapper 8.9 / Android Gradle Plugin 8.5.2).
 
 Dual-screen Android handhelds are the intended audience. The AYN Thor Pro is the verified hardware target; other devices have not yet been independently validated. No rooting, firmware modification or system performance changes are required.
 
 ## Installation
 
-**Current release: source code only.** There is not yet a ready-to-download APK. Installing and the one-time ROM setup are simple once you have built a compatible APK, but the current source build requires a computer, Android development tools and separately supplied authorized extraction input. No root, custom firmware or developer-mode changes are necessary for normal sideloading.
+**[Download the signed ARM64 APK from GitHub Releases](https://github.com/ocarina-of-code/link-to-the-past-2d-hd-for-android/releases/latest).** This is the initial public preview, intended for the AYN Thor Pro and similar ARM64 dual-screen Android handhelds. You do not need a PC, Android Studio, USB debugging, root, or custom firmware to install it.
 
-### 1. Prepare your files
+### 1. Download and install
 
-- Build a gameplay-ready ARM64 APK using the [build instructions below](#build), including the required local extraction input. A build without that input can compile but cannot complete first-time game setup.
-- Have your own legally obtained, original, unmodified USA game file available as a local SNES ROM file (.sfc or .smc). The game is not included in this project.
-- Copy the APK and your game file to an accessible folder on your Android handheld, such as Downloads, using USB file transfer or another trusted local file-transfer method.
+1. On your handheld, open the release page and download the Android APK (not the source-code ZIP).
+2. Open the downloaded APK in your device's file manager. Android may ask you to allow installations from that app; grant permission only if you trust the download and then tap **Install**.
+3. Open **Link to the Past 2D-HD** from your app drawer. You can turn the installer permission back off afterwards.
 
-### 2. Install on the AYN Thor
+The app is signed with the dedicated OoC Android release certificate. Future releases will use the same application ID and signing identity so you can update without clearing your saves. Back up your saves before updating. SHA-256 checksums are provided alongside releases.
 
-1. Open the device's file manager and find the APK you built.
-2. Tap the APK and select **Install**. Android may ask you to allow installations from that particular file manager; follow the Android installation prompt if you trust your own build.
-3. Once installed, you can disable that file manager's permission to install unknown apps again. USB debugging is not required for this manual installation.
-4. Open the newly installed app from your app drawer.
+### 2. Set up your own game files once
 
-### 3. First launch
+The APK does not include a ROM, soundtrack, extracted game assets, or an extraction patch. You will need compatible files from your own lawfully obtained game.
 
-1. On the **Welcome to Zelda 3** screen, tap **Select ROM**.
-2. Choose the original USA game file.
-3. Wait while the app builds the compatible game assets locally. The ROM itself is read, not copied into the app.
-4. The game opens on the main display, with the companion interface on the lower display on the tested dual-screen configuration.
+Choose one of these two options on the setup screen:
 
-The ROM selection and asset extraction are normally a one-time step. On later launches, the app uses its own generated data and settings. For updates, keep the same application ID and signing key and back up your saves before installing a new build; uninstalling or clearing app data may remove your progress.
+- **Import existing game assets (.dat):** Select your own compatible local game assets file (named zelda3_assets.dat in compatible builds). The app validates the container format and saves it locally; no second file is required.
+- **Select local extraction patch (.bps):** Select your own compatible local extraction patch. Then tap **Select ROM** and choose your original USA SNES ROM (.sfc or .smc). The files are processed locally; the ROM itself is not copied into the app. For a fan translation, select the translated ROM first and then the original US ROM when prompted.
+
+A ROM alone is not sufficient in this initial public preview. The required additional game input is not provided by OoC. Use only compatible data prepared from your own game, and do not download or share copyrighted game files. The setup is normally a one-time step, after which the app starts directly in the game.
+
+### 3. Play
+
+On the tested Thor configuration, the game opens on the upper screen and the companion map, gear, and inventory interface uses the lower screen. Press **START** to open inventory, then **SELECT** to reach the original Save & Quit screen. Press the left stick (L3) for the port settings and save states.
 
 ### Installation troubleshooting
 
 | Symptom | What to check |
 | --- | --- |
-| Android refuses to install the APK | Confirm it is your own ARM64 build, allow the file manager's installation permission if prompted, and check for a conflicting signature from an existing installation. Do not uninstall before backing up saves. |
-| Setup reports that the local asset extraction patch is missing | The APK was built without the required authorized local input. Follow the build instructions; selecting the ROM alone cannot fix this. |
-| ROM selection fails or asks for an original US ROM | Select your compatible, unmodified USA game file, not a ZIP archive or a ROM hack. |
-| The game opens but the companion screen is absent | The AYN Thor Pro is the tested target; check that both displays are enabled. Other dual-screen device configurations have not yet been validated. |
+| Android refuses to install the APK | Confirm your device supports ARM64 and the APK came from this repository's Releases page. Allow installation from your file manager if prompted. If an earlier local build has a different signing certificate, back up its saves before removing it. |
+| Setup asks for a local extraction patch | Select your own compatible patch before picking your original USA ROM, or import a compatible asset file directly. |
+| Game asset import fails | Check that your file is a compatible game asset container, not a ROM, ZIP, or a differently formatted file. |
+| ROM selection fails or asks for an original US ROM | Select your compatible, unmodified USA game file, not a ZIP archive or a ROM hack (unless following the translation setup). |
+| The companion screen is absent | The AYN Thor Pro is the tested hardware target; check that both displays are enabled. Other dual-screen device configurations have not yet been validated. |
 
-Only the source build is available at present. OoC does not distribute the original game, pre-extracted game data or original soundtrack.
+This preview remains open for compatibility and performance feedback. The public APK is a standalone app, not a copy of the game.
 
 ## Build
 
@@ -112,13 +114,13 @@ cd link-to-the-past-2d-hd-for-android
 
 Install Java 21 and Android Studio or the equivalent command-line SDK. In Android Studio's SDK Manager, install Android SDK Platform 35 and NDK (Side by side) 27.2.12479018. Set the SDK location through Android Studio or your local environment. The Gradle wrapper is included.
 
-This is a **source-only** distribution. Game data and extraction inputs are deliberately not included. Before building for gameplay, place your own authorized, compatible local extraction patch at:
+This is a **source-only** distribution. Game data and extraction inputs are deliberately not included. For local development only, you can optionally place your own authorized compatible extraction patch at:
 
 ```
 app/src/main/assets/zelda3_assets.bps
 ```
 
-This file is ignored by Git. The ROM remains a separate local input selected by the app on first launch. If the extraction input is absent, the source still compiles for synthetic renderer tests, but the ROM setup cannot complete.
+This file is ignored by Git. The public release never includes it. Alternatively, the setup screen supports selecting your own local patch or importing a compatible locally supplied asset file at runtime. The ROM remains a separate local input.
 
 From the project root:
 
@@ -128,7 +130,7 @@ From the project root:
 
 On macOS or Linux use `./gradlew :app:assembleDebug`. The locally built APK is `app/build/outputs/apk/debug/app-debug.apk`.
 
-Once the build succeeds, follow the [installation and first-launch instructions](#installation).
+Once the build succeeds, follow the [installation and first-launch instructions](#installation). Local debug builds have a different signature from official OoC releases; back up your saves before switching. The public APK is built with assembleRelease and signed separately.
 
 Application ID: `com.ooc.zelda3hd2d`. Configuration is stored in the app-specific external files directory. Do not overwrite another port's files or saves.
 
