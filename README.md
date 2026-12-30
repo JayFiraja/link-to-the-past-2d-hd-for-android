@@ -9,7 +9,7 @@ An unofficial Android adaptation of the community HD-2D remaster of *The Legend 
 </p>
 <p align="center"><em>Actual in-game capture from the physical AYN Thor Pro's upper display.</em></p>
 
-[Dual-screen design](#built-for-dual-screen-android-handhelds) · [Features](#features) · [Screenshots](#screenshots) · [Requirements](#requirements) · [Build](#build) · [Performance](#performance) · [Credits](#credits)
+[Dual-screen design](#built-for-dual-screen-android-handhelds) · [Features](#features) · [Screenshots](#screenshots) · [Requirements](#requirements) · [Installation](#installation) · [Build](#build) · [Performance](#performance) · [Credits](#credits)
 
 > **Development status:** The native ARM64 port runs on a physical AYN Thor Pro. Automated game-state and scene comparisons have passed. Full interactive acceptance, long-session thermal behavior, and compatibility with other Android devices are still being tested. This repository distributes source code, not a prepackaged game.
 
@@ -64,9 +64,53 @@ The lower display tabs were exercised on actual Thor hardware. The companion int
 
 Dual-screen Android handhelds are the intended audience. The AYN Thor Pro is the verified hardware target; other devices have not yet been independently validated. No rooting, firmware modification or system performance changes are required.
 
+## Installation
+
+**Current release: source code only.** There is not yet a ready-to-download APK. Installing and the one-time ROM setup are simple once you have built a compatible APK, but the current source build requires a computer, Android development tools and separately supplied authorized extraction input. No root, custom firmware or developer-mode changes are necessary for normal sideloading.
+
+### 1. Prepare your files
+
+- Build a gameplay-ready ARM64 APK using the [build instructions below](#build), including the required local extraction input. A build without that input can compile but cannot complete first-time game setup.
+- Have your own legally obtained, original, unmodified USA game file available as a local SNES ROM file (.sfc or .smc). The game is not included in this project.
+- Copy the APK and your game file to an accessible folder on your Android handheld, such as Downloads, using USB file transfer or another trusted local file-transfer method.
+
+### 2. Install on the AYN Thor
+
+1. Open the device's file manager and find the APK you built.
+2. Tap the APK and select **Install**. Android may ask you to allow installations from that particular file manager; follow the Android installation prompt if you trust your own build.
+3. Once installed, you can disable that file manager's permission to install unknown apps again. USB debugging is not required for this manual installation.
+4. Open the newly installed app from your app drawer.
+
+### 3. First launch
+
+1. On the **Welcome to Zelda 3** screen, tap **Select ROM**.
+2. Choose the original USA game file.
+3. Wait while the app builds the compatible game assets locally. The ROM itself is read, not copied into the app.
+4. The game opens on the main display, with the companion interface on the lower display on the tested dual-screen configuration.
+
+The ROM selection and asset extraction are normally a one-time step. On later launches, the app uses its own generated data and settings. For updates, keep the same application ID and signing key and back up your saves before installing a new build; uninstalling or clearing app data may remove your progress.
+
+### Installation troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| Android refuses to install the APK | Confirm it is your own ARM64 build, allow the file manager's installation permission if prompted, and check for a conflicting signature from an existing installation. Do not uninstall before backing up saves. |
+| Setup reports that the local asset extraction patch is missing | The APK was built without the required authorized local input. Follow the build instructions; selecting the ROM alone cannot fix this. |
+| ROM selection fails or asks for an original US ROM | Select your compatible, unmodified USA game file, not a ZIP archive or a ROM hack. |
+| The game opens but the companion screen is absent | The AYN Thor Pro is the tested target; check that both displays are enabled. Other dual-screen device configurations have not yet been validated. |
+
+Only the source build is available at present. OoC does not distribute the original game, pre-extracted game data or original soundtrack.
+
 ## Build
 
-Clone this repository normally. Install the Android development toolchain listed above and set the SDK location through Android Studio or your local environment.
+On a development computer, clone this repository:
+
+```bash
+git clone https://github.com/ocarina-of-code/link-to-the-past-2d-hd-for-android.git
+cd link-to-the-past-2d-hd-for-android
+```
+
+Install Java 21 and Android Studio or the equivalent command-line SDK. In Android Studio's SDK Manager, install Android SDK Platform 35 and NDK (Side by side) 27.2.12479018. Set the SDK location through Android Studio or your local environment. The Gradle wrapper is included.
 
 This is a **source-only** distribution. Game data and extraction inputs are deliberately not included. Before building for gameplay, place your own authorized, compatible local extraction patch at:
 
@@ -82,11 +126,9 @@ From the project root:
 .\gradlew.bat :app:assembleDebug
 ```
 
-On macOS or Linux use `./gradlew :app:assembleDebug`. Output is under `app/build/outputs/apk/debug/`.
+On macOS or Linux use `./gradlew :app:assembleDebug`. The locally built APK is `app/build/outputs/apk/debug/app-debug.apk`.
 
-1. Install the locally built APK on your intended device.
-2. Open the app, select **Select ROM**, and choose your own compatible original game file.
-3. The setup screen derives the necessary compatible assets locally. Future launches use the app's own storage.
+Once the build succeeds, follow the [installation and first-launch instructions](#installation).
 
 Application ID: `com.ooc.zelda3hd2d`. Configuration is stored in the app-specific external files directory. Do not overwrite another port's files or saves.
 
