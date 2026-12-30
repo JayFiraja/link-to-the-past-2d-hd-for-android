@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+  <application android:allowBackup="false" tools:replace="android:allowBackup">
+    <activity android:name="com.dishii.zelda3.GlesTestActivity" android:exported="true" android:permission="android.permission.DUMP"
+        android:screenOrientation="sensorLandscape" />
+    <activity android:name="com.dishii.zelda3.GameParityTestActivity" android:exported="true" android:permission="android.permission.DUMP"
+        android:screenOrientation="sensorLandscape" />
+    <activity android:name="com.dishii.zelda3.LiveGameTestActivity" android:exported="true" android:permission="android.permission.DUMP"
+        android:screenOrientation="sensorLandscape" />
+  </application>
+</manifest>

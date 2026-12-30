@@ -1,0 +1,347 @@
+{
+  "base": "fbbb3f967a51fafe642e6140d0753979e73b4090",
+  "thor": "4c9aeb8d5568af134230662bd9c05912e151967a",
+  "remaster": "f568ee6e2657519d42d7e8d40b223e7bf1d5f34d",
+  "files": [
+    {
+      "file": "snes/apu.c",
+      "mode": "identical"
+    },
+    {
+      "file": "snes/apu.h",
+      "mode": "identical"
+    },
+    {
+      "file": "snes/cart.c",
+      "mode": "identical"
+    },
+    {
+      "file": "snes/cart.h",
+      "mode": "identical"
+    },
+    {
+      "file": "snes/cpu.c",
+      "mode": "identical"
+    },
+    {
+      "file": "snes/cpu.h",
+      "mode": "identical"
+    },
+    {
+      "file": "snes/dma.c",
+      "mode": "identical"
+    },
+    {
+      "file": "snes/dma.h",
+      "mode": "identical"
+    },
+    {
+      "file": "snes/dsp.c",
+      "mode": "remaster-only"
+    },
+    {
+      "file": "snes/dsp.h",
+      "mode": "remaster-only"
+    },
+    {
+      "file": "snes/dsp_regs.h",
+      "mode": "identical"
+    },
+    {
+      "file": "snes/input.c",
+      "mode": "identical"
+    },
+    {
+      "file": "snes/input.h",
+      "mode": "identical"
+    },
+    {
+      "file": "snes/ppu.c",
+      "mode": "thor-only"
+    },
+    {
+      "file": "snes/ppu.h",
+      "mode": "thor-only"
+    },
+    {
+      "file": "snes/saveload.h",
+      "mode": "identical"
+    },
+    {
+      "file": "snes/snes.c",
+      "mode": "remaster-only"
+    },
+    {
+      "file": "snes/snes.h",
+      "mode": "identical"
+    },
+    {
+      "file": "snes/snes_other.c",
+      "mode": "identical"
+    },
+    {
+      "file": "snes/snes_regs.h",
+      "mode": "identical"
+    },
+    {
+      "file": "snes/spc.c",
+      "mode": "identical"
+    },
+    {
+      "file": "snes/spc.h",
+      "mode": "identical"
+    },
+    {
+      "file": "snes/tracing.c",
+      "mode": "identical"
+    },
+    {
+      "file": "snes/tracing.h",
+      "mode": "identical"
+    },
+    {
+      "file": "src/ancilla.c",
+      "mode": "remaster-only"
+    },
+    {
+      "file": "src/ancilla.h",
+      "mode": "identical"
+    },
+    {
+      "file": "src/assets.h",
+      "mode": "identical"
+    },
+    {
+      "file": "src/attract.c",
+      "mode": "remaster-only"
+    },
+    {
+      "file": "src/attract.h",
+      "mode": "identical"
+    },
+    {
+      "file": "src/audio.c",
+      "mode": "conflict"
+    },
+    {
+      "file": "src/audio.h",
+      "mode": "remaster-only"
+    },
+    {
+      "file": "src/config.c",
+      "mode": "merged cleanly"
+    },
+    {
+      "file": "src/config.h",
+      "mode": "conflict"
+    },
+    {
+      "file": "src/dungeon.c",
+      "mode": "identical"
+    },
+    {
+      "file": "src/dungeon.h",
+      "mode": "identical"
+    },
+    {
+      "file": "src/ending.c",
+      "mode": "identical"
+    },
+    {
+      "file": "src/ending.h",
+      "mode": "identical"
+    },
+    {
+      "file": "src/features.h",
+      "mode": "identical"
+    },
+    {
+      "file": "src/glsl_shader.c",
+      "mode": "identical"
+    },
+    {
+      "file": "src/glsl_shader.h",
+      "mode": "identical"
+    },
+    {
+      "file": "src/hud.c",
+      "mode": "identical"
+    },
+    {
+      "file": "src/hud.h",
+      "mode": "identical"
+    },
+    {
+      "file": "src/load_gfx.c",
+      "mode": "thor-only"
+    },
+    {
+      "file": "src/load_gfx.h",
+      "mode": "thor-only"
+    },
+    {
+      "file": "src/main.c",
+      "mode": "conflict"
+    },
+    {
+      "file": "src/messaging.c",
+      "mode": "merged cleanly"
+    },
+    {
+      "file": "src/messaging.h",
+      "mode": "merged cleanly"
+    },
+    {
+      "file": "src/misc.c",
+      "mode": "identical"
+    },
+    {
+      "file": "src/misc.h",
+      "mode": "identical"
+    },
+    {
+      "file": "src/nmi.c",
+      "mode": "thor-only"
+    },
+    {
+      "file": "src/nmi.h",
+      "mode": "identical"
+    },
+    {
+      "file": "src/opengl.c",
+      "mode": "conflict"
+    },
+    {
+      "file": "src/overlord.c",
+      "mode": "remaster-only"
+    },
+    {
+      "file": "src/overlord.h",
+      "mode": "identical"
+    },
+    {
+      "file": "src/overworld.c",
+      "mode": "identical"
+    },
+    {
+      "file": "src/overworld.h",
+      "mode": "identical"
+    },
+    {
+      "file": "src/platform/win32/resource.h",
+      "mode": "identical"
+    },
+    {
+      "file": "src/platform/win32/volume_control.c",
+      "mode": "identical"
+    },
+    {
+      "file": "src/platform/win32/volume_control.h",
+      "mode": "identical"
+    },
+    {
+      "file": "src/player.c",
+      "mode": "identical"
+    },
+    {
+      "file": "src/player.h",
+      "mode": "identical"
+    },
+    {
+      "file": "src/player_oam.c",
+      "mode": "remaster-only"
+    },
+    {
+      "file": "src/player_oam.h",
+      "mode": "identical"
+    },
+    {
+      "file": "src/poly.c",
+      "mode": "identical"
+    },
+    {
+      "file": "src/poly.h",
+      "mode": "identical"
+    },
+    {
+      "file": "src/select_file.c",
+      "mode": "identical"
+    },
+    {
+      "file": "src/select_file.h",
+      "mode": "identical"
+    },
+    {
+      "file": "src/spc_player.c",
+      "mode": "remaster-only"
+    },
+    {
+      "file": "src/spc_player.h",
+      "mode": "identical"
+    },
+    {
+      "file": "src/sprite.c",
+      "mode": "remaster-only"
+    },
+    {
+      "file": "src/sprite.h",
+      "mode": "identical"
+    },
+    {
+      "file": "src/sprite_main.c",
+      "mode": "identical"
+    },
+    {
+      "file": "src/sprite_main.h",
+      "mode": "identical"
+    },
+    {
+      "file": "src/tagalong.c",
+      "mode": "identical"
+    },
+    {
+      "file": "src/tagalong.h",
+      "mode": "identical"
+    },
+    {
+      "file": "src/tile_detect.c",
+      "mode": "identical"
+    },
+    {
+      "file": "src/tile_detect.h",
+      "mode": "identical"
+    },
+    {
+      "file": "src/types.h",
+      "mode": "identical"
+    },
+    {
+      "file": "src/util.c",
+      "mode": "thor-only"
+    },
+    {
+      "file": "src/util.h",
+      "mode": "identical"
+    },
+    {
+      "file": "src/variables.h",
+      "mode": "identical"
+    },
+    {
+      "file": "src/zelda_cpu_infra.c",
+      "mode": "identical"
+    },
+    {
+      "file": "src/zelda_cpu_infra.h",
+      "mode": "identical"
+    },
+    {
+      "file": "src/zelda_rtl.c",
+      "mode": "conflict"
+    },
+    {
+      "file": "src/zelda_rtl.h",
+      "mode": "thor-only"
+    }
+  ]
+}

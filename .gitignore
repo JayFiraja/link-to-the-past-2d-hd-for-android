@@ -1,0 +1,75 @@
+# Gradle files
+.gradle/
+build/
+
+# Local configuration file (sdk path, etc)
+local.properties
+
+# Log/OS Files
+*.log
+
+# Android Studio generated files and folders
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+output.json
+
+# IntelliJ
+*.iml
+.idea/
+misc.xml
+deploymentTargetDropDown.xml
+render.experimental.xml
+
+# Keystore files
+*.jks
+*.keystore
+keystore.properties
+
+# Google Services (e.g. APIs or Firebase)
+google-services.json
+
+# Android Profiling
+*.hprof
+
+# Game ROMs and anything extracted from one. The app reads the user's own ROM at
+# runtime. All local game inputs and generated data stay out of the repository.
+rom_data/
+*.sfc
+*.smc
+*.gba
+*.nes
+*.z64
+*.rom
+zelda3_assets.dat
+
+# Local merge previews, not build inputs
+porting/engine-merge-preview/
+build-*.log
+
+porting/toolcache/
+porting/shader-test-out/
+
+# Local game inputs, audio and test fixtures are never committed.
+*.bps
+*.sav
+*.srm
+*.dat
+*.spc
+*.wav
+*.mp3
+*.flac
+*.ogg
+*.opus
+*.mid
+*.midi
+*.msu
+*.pcm
+*.ppm
+*.hprof
+*.p12
+*.pem
+*.key
+.env
+.env.*

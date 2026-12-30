@@ -1,0 +1,99 @@
+def buildAsLibrary = project.hasProperty('BUILD_AS_LIBRARY');
+def buildAsApplication = !buildAsLibrary
+if (buildAsApplication) {
+    apply plugin: 'com.android.application'
+}
+else {
+    apply plugin: 'com.android.library'
+}
+
+android {
+    namespace 'com.dishii.zelda3'
+    compileSdkVersion 35
+    ndkVersion '27.2.12479018'
+    defaultConfig {
+        if (buildAsApplication) {
+            applicationId("com.ooc.zelda3hd2d" + (project.hasProperty("thorEmulator") ? ".emulator" : ""))
+        }
+        minSdkVersion 24
+        targetSdkVersion 31
+        versionCode 5
+        versionName "2.0"
+        externalNativeBuild {
+            ndkBuild {
+                arguments "APP_PLATFORM=android-24"
+                if (!project.hasProperty("thorNativeUnoptimized") && (!project.hasProperty("thorEmulator") || project.hasProperty("thorNativeOptimized"))) arguments "THOR_NATIVE_OPTIM=1"
+                abiFilters(project.hasProperty('thorEmulator') ? 'x86_64' : 'arm64-v8a')
+            }
+            // cmake {
+            //     arguments "-DANDROID_APP_PLATFORM=android-24", "-DANDROID_STL=c++_static"
+            //     // abiFilters 'arm64-v8a'
+            //     abiFilters 'arm64-v8a'
+            // }
+        }
+    }
+    // release signing: put a keystore.properties next to the root build.gradle
+    // (storeFile/storePassword/keyAlias/keyPassword); without it the release
+    // build is simply unsigned, so the repo still builds for everyone
+    def keystorePropsFile = rootProject.file('keystore.properties')
+    def keystoreProps = new Properties()
+    if (keystorePropsFile.exists()) {
+        keystorePropsFile.withInputStream { keystoreProps.load(it) }
+    }
+    signingConfigs {
+        release {
+            if (keystorePropsFile.exists()) {
+                storeFile rootProject.file(keystoreProps['storeFile'])
+                storePassword keystoreProps['storePassword']
+                keyAlias keystoreProps['keyAlias']
+                keyPassword keystoreProps['keyPassword']
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            if (keystorePropsFile.exists()) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+    applicationVariants.all { variant ->
+        tasks["merge${variant.name.capitalize()}Assets"]
+            .dependsOn("externalNativeBuild${variant.name.capitalize()}")
+    }
+    if (!project.hasProperty('EXCLUDE_NATIVE_LIBS')) {
+        sourceSets.main {
+            jniLibs.srcDir 'libs'
+        }
+        externalNativeBuild {
+            ndkBuild {
+                path 'jni/Android.mk'
+            }
+            // cmake {
+            //     path 'jni/CMakeLists.txt'
+            // }
+        }
+       
+    }
+    lintOptions {
+        abortOnError false
+    }
+    
+    if (buildAsLibrary) {
+        libraryVariants.all { variant ->
+            variant.outputs.each { output ->
+                def outputFile = output.outputFile
+                if (outputFile != null && outputFile.name.endsWith(".aar")) {
+                    def fileName = "org.libsdl.app.aar";
+                    output.outputFile = new File(outputFile.parent, fileName);
+                }
+            }
+        }
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+}

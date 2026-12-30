@@ -1,0 +1,186 @@
+[
+  {
+    "id": "chapter-01",
+    "slot": 10,
+    "frames": 120,
+    "buttons": "0",
+    "hour": 12,
+    "effect": "scene"
+  },
+  {
+    "id": "chapter-02",
+    "slot": 11,
+    "frames": 120,
+    "buttons": "0",
+    "hour": 12,
+    "effect": "scene"
+  },
+  {
+    "id": "chapter-03",
+    "slot": 12,
+    "frames": 120,
+    "buttons": "0",
+    "hour": 12,
+    "effect": "scene"
+  },
+  {
+    "id": "chapter-04",
+    "slot": 13,
+    "frames": 120,
+    "buttons": "0",
+    "hour": 12,
+    "effect": "scene"
+  },
+  {
+    "id": "chapter-05",
+    "slot": 14,
+    "frames": 120,
+    "buttons": "0",
+    "hour": 12,
+    "effect": "scene"
+  },
+  {
+    "id": "chapter-06",
+    "slot": 15,
+    "frames": 120,
+    "buttons": "0",
+    "hour": 12,
+    "effect": "scene"
+  },
+  {
+    "id": "chapter-07",
+    "slot": 16,
+    "frames": 120,
+    "buttons": "0",
+    "hour": 12,
+    "effect": "scene"
+  },
+  {
+    "id": "chapter-08",
+    "slot": 17,
+    "frames": 120,
+    "buttons": "0",
+    "hour": 12,
+    "effect": "scene"
+  },
+  {
+    "id": "chapter-09",
+    "slot": 18,
+    "frames": 120,
+    "buttons": "0",
+    "hour": 12,
+    "effect": "scene"
+  },
+  {
+    "id": "chapter-10",
+    "slot": 19,
+    "frames": 120,
+    "buttons": "0",
+    "hour": 12,
+    "effect": "scene"
+  },
+  {
+    "id": "chapter-11",
+    "slot": 20,
+    "frames": 120,
+    "buttons": "0",
+    "hour": 12,
+    "effect": "scene"
+  },
+  {
+    "id": "chapter-12",
+    "slot": 21,
+    "frames": 120,
+    "buttons": "0",
+    "hour": 12,
+    "effect": "scene"
+  },
+  {
+    "id": "chapter-13",
+    "slot": 22,
+    "frames": 120,
+    "buttons": "0",
+    "hour": 12,
+    "effect": "scene"
+  },
+  {
+    "id": "outdoor-dusk",
+    "slot": 10,
+    "frames": 120,
+    "buttons": "0",
+    "hour": 18,
+    "effect": "scene"
+  },
+  {
+    "id": "outdoor-night",
+    "slot": 10,
+    "frames": 120,
+    "buttons": "0",
+    "hour": 1,
+    "effect": "scene"
+  },
+  {
+    "id": "outdoor-rain",
+    "slot": 12,
+    "frames": 120,
+    "buttons": "0",
+    "hour": 12,
+    "effect": "rain"
+  },
+  {
+    "id": "walk-right",
+    "slot": 18,
+    "frames": 120,
+    "buttons": "80",
+    "hour": 12,
+    "effect": "scene"
+  },
+  {
+    "id": "flat-2d",
+    "slot": 11,
+    "frames": 120,
+    "buttons": "0",
+    "hour": 12,
+    "effect": "flat"
+  },
+  {
+    "id": "toggle-3d",
+    "slot": 11,
+    "frames": 180,
+    "buttons": "0",
+    "hour": 12,
+    "effect": "toggle"
+  },
+  {
+    "id": "cape-effect",
+    "slot": 18,
+    "frames": 120,
+    "buttons": "0",
+    "hour": 12,
+    "effect": "cape"
+  },
+  {
+    "id": "mirror-effect",
+    "slot": 18,
+    "frames": 120,
+    "buttons": "0",
+    "hour": 12,
+    "effect": "mirror"
+  },
+  {
+    "id": "fire-rod-effect",
+    "slot": 19,
+    "frames": 120,
+    "buttons": "0",
+    "hour": 12,
+    "effect": "rod"
+  },
+  {
+    "id": "screen-transition",
+    "slot": 20,
+    "frames": 120,
+    "buttons": "10",
+    "hour": 12,
+    "effect": "scene"
+  }
+]
