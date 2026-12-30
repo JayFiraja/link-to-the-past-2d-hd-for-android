@@ -1,17 +1,26 @@
 # Link to the Past 2D-HD for Android
 
-**Native Android · OpenGL ES 3.2 · AYN Thor dual-screen support**
+**Dual-screen Android handhelds · AYN Thor Pro · Native ARM64 / OpenGL ES 3.2**
 
-An unofficial Android adaptation of the community HD-2D remaster of *The Legend of Zelda: A Link to the Past*, bringing its dramatic 3D environments and original pixel-art gameplay to a handheld Android experience. Maintained by **OoC**.
+An unofficial Android adaptation of the community HD-2D remaster of *The Legend of Zelda: A Link to the Past*, designed specifically for **dual-screen Android gaming handhelds like the AYN Thor**. The goal is to preserve the desktop remaster's dramatic 3D environments and original pixel-art gameplay while taking advantage of a dedicated second screen, rather than merely making the Windows project run on Android. Maintained by **OoC**.
 
 <p align="center">
   <img src="docs/screenshots/thor-overworld-rain.png" alt="HD-2D overworld running on an AYN Thor" width="900"/>
 </p>
 <p align="center"><em>Actual in-game capture from the physical AYN Thor Pro's upper display.</em></p>
 
-[Features](#features) · [Screenshots](#screenshots) · [Requirements](#requirements) · [Build](#build) · [Performance](#performance) · [Credits](#credits)
+[Dual-screen design](#built-for-dual-screen-android-handhelds) · [Features](#features) · [Screenshots](#screenshots) · [Requirements](#requirements) · [Build](#build) · [Performance](#performance) · [Credits](#credits)
 
 > **Development status:** The native ARM64 port runs on a physical AYN Thor Pro. Automated game-state and scene comparisons have passed. Full interactive acceptance, long-session thermal behavior, and compatibility with other Android devices are still being tested. This repository distributes source code, not a prepackaged game.
+
+## Built for dual-screen Android handhelds
+
+The AYN Thor Pro is the primary development and validation target. Its physical displays serve distinct roles:
+
+- **Upper screen (1920 × 1080):** full-screen HD-2D gameplay, retaining the desktop renderer's lighting, shadows, camera and visual effects.
+- **Lower screen:** a dedicated companion interface with a live map, gear and inventory tabs, and touch controls. The companion UI originates from the upstream dual-screen Android port.
+
+This layout keeps the main play area focused on the game, with the companion interface on a separate display. Both displays and the companion tabs have been exercised on physical Thor hardware. Other dual-screen Android devices are potential targets, not confirmed compatible; display routing, GPU support, input and layouts may differ. Single-screen devices are not the primary design target.
 
 ## Features
 
@@ -53,7 +62,7 @@ The lower display tabs were exercised on actual Thor hardware. The companion int
 - A locally built Android APK and a supported controller. The companion interface also supports touch.
 - Java 21, Android SDK 35 and Android NDK 27.2.12479018 for source builds (Gradle wrapper 8.9 / Android Gradle Plugin 8.5.2).
 
-The project is designed around the AYN Thor's physical layout. Other hardware has not yet been independently validated. No rooting, firmware modification or system performance changes are required.
+Dual-screen Android handhelds are the intended audience. The AYN Thor Pro is the verified hardware target; other devices have not yet been independently validated. No rooting, firmware modification or system performance changes are required.
 
 ## Build
 
@@ -94,7 +103,24 @@ OoC worked to improve frame pacing without silently scaling the image or disabli
 | Forest walking at matched 960 × 720 | 28 FPS | **79 FPS** (uncapped render capacity) |
 | Indoor scene, native 1920 × 1080, 100% sharpness | 47 FPS | **50 FPS** |
 
-At native output, the optional 75% internal-sharpness setting measured around 61 FPS of render capacity in the forest. The original **100% sharpness remains the default**; lowering this optional setting trades spatial sharpness for performance, not visual effects.
+### Native resolution and optional settings
+
+| AYN Thor Pro forest benchmark (1920 × 1080 output) | Mean frame time | Approx. render capacity |
+| --- | ---: | ---: |
+| 100% sharpness (default) | 22.77 ms | 44 FPS |
+| 75% sharpness | 16.33 ms | 61 FPS |
+| 50% sharpness | 12.32 ms | 81 FPS |
+
+The lower-sharpness measurements are single benchmark runs; the 100% figure is from repeated runs. The output resolution remains native, but reduced internal sharpness trades spatial detail for performance. The original **100% sharpness remains the default**. A 60 FPS target requires a frame time of approximately 16.7 ms; the actual presented FPS also depends on synchronization, system overhead and the display.
+
+### Known slowdowns and remaining optimization work
+
+- **Dense outdoor environments:** the demanding forest scene is the most expensive of the native-resolution sustained cases measured so far. The optimized build averages 22.77 ms (about 44 FPS of rendering capacity), nearly twice the initial 22 FPS. Terrain and shadow geometry were significant measured costs; conservative visibility rejection helps without changing the sampled rendered images.
+- **Indoor scenes:** a representative native-resolution interior averages 19.93 ms (about 50 FPS). This is a measured scene, not a claim that every interior runs at that rate.
+- **Mirror / world transitions:** a representative 960 × 720 test recorded a single frame of approximately 245 ms during a mirror transition, roughly a quarter-second hitch. That is an isolated frame-time spike, not sustained 4 FPS gameplay. The exact cause remains under investigation.
+- **Further profiling:** scene-transition work, temporary framebuffer traffic and rendering overhead are potential optimization targets. Longer gameplay sessions, sustained temperatures, real-world frame pacing and additional areas still need validation.
+
+OoC's priority is to improve the native experience without compromising the original visual presentation or silently disabling effects. A locked 60 FPS across the entire game is not yet a verified claim.
 
 ### Validation
 
@@ -104,7 +130,7 @@ At native output, the optional 75% internal-sharpness setting measured around 61
 - All 36 sampled comparison images were byte-for-byte identical between the latest lossless optimization and the preceding physical Thor build.
 - The physical companion display was exercised with map, gear and items tabs.
 
-The Windows and Android HD-2D renders exhibit minor GPU floating-point differences, not universal pixel identity. The test suite does not establish complete gameplay coverage or sustained 60 FPS. The mirror transition still showed a brief frame-time spike. See [test details and limitations](porting/THOR_DEVICE_TEST.md).
+The Windows and Android HD-2D renders exhibit minor GPU floating-point differences, not universal pixel identity. The test suite does not establish complete gameplay coverage or sustained 60 FPS. See [test details and limitations](porting/THOR_DEVICE_TEST.md).
 
 ## Credits
 
