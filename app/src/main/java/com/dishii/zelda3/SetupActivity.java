@@ -36,7 +36,6 @@ public class SetupActivity extends Activity {
 
     private static final String TAG = "Zelda3Setup";
     private static final String ASSETS_DAT = "zelda3_assets.dat";
-    private static final String BUNDLED_BPS = "zelda3_assets.bps";
     private static final int REQUEST_PICK_ROM = 1001;
     private static final int REQUEST_PICK_PATCH = 1002;
     private static final int REQUEST_PICK_ASSETS = 1003;
@@ -193,11 +192,11 @@ public class SetupActivity extends Activity {
         root.addView(title);
 
         TextView blurb = new TextView(this);
-        blurb.setText("Game files are not included. Use files from your own lawfully obtained copy.\n\n"
-                + "Import a compatible zelda3_assets.dat file, or select your compatible local "
-                + "extraction patch and then your original US ROM. Files are processed locally; "
-                + "the ROM is never copied into the app.\n\n"
-                + "For fan translations, select the translated ROM first, then the original US ROM.");
+        blurb.setText("Select your own original USA SNES ROM (.sfc or .smc). "
+                + "The app prepares the game data locally on your device. No separate patch or "
+                + "game asset file is needed. Please allow the one-time setup to finish.\n\n"
+                + "If migrating from an existing compatible installation, you can also import your own assets file. "
+                + "For fan translations, choose the translation first, then the original US ROM.");
         blurb.setTextColor(Color.parseColor("#C8C8D0"));
         blurb.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         blurb.setGravity(Gravity.CENTER);
@@ -224,7 +223,7 @@ public class SetupActivity extends Activity {
         root.addView(selectButton);
 
         patchButton = new Button(this);
-        patchButton.setText("Select local extraction patch (.bps)");
+        patchButton.setText("Advanced: select your own extraction patch (.bps)");
         patchButton.setAllCaps(false);
         patchButton.setOnClickListener(v -> pickFile(REQUEST_PICK_PATCH));
         root.addView(patchButton);
@@ -292,7 +291,7 @@ public class SetupActivity extends Activity {
             return;
         }
         working = true;
-        setStatus("");
+        setPrompt("Preparing game files locally. This may take a minute on first launch.");
         spinner.setVisibility(View.VISIBLE);
         setButtonsEnabled(false);
 
@@ -334,7 +333,7 @@ public class SetupActivity extends Activity {
     }
 
     /**
-     * Read the ROM, apply the bundled patch, and write out the assets file.
+     * Read the original ROM and convert it locally to the engine asset format.
      * A ROM that isn't the US one is treated as a translation romhack: its
      * text is stashed and a prompt (the return value, null when the assets
      * were written) asks for the US ROM, which everything else is built from.
@@ -350,22 +349,22 @@ public class SetupActivity extends Activity {
         byte[] rom = readUri(romUri);
         rom = stripCopierHeader(rom);
 
-        byte[] bps = selectedPatch;
-        if (bps == null) {
-            try {
-                bps = readAsset(BUNDLED_BPS);
-            } catch (IOException missing) {
-                throw new IOException("Select your local extraction patch first, "
-                        + "or import your own compatible game assets file.", missing);
+        byte[] dat;
+        if (selectedPatch != null) {
+            if (!BpsPatcher.matchesSource(rom, selectedPatch)) {
+                pendingTranslation = TranslationExtractor.extract(rom);
+                return "Found " + pendingTranslation.displayName
+                        + ".\n\nNow select your original unpatched US ROM.";
             }
+            dat = BpsPatcher.apply(rom, selectedPatch);
+        } else {
+            if (!RomAssetExtractor.isOriginalUsRom(rom)) {
+                pendingTranslation = TranslationExtractor.extract(rom);
+                return "Found " + pendingTranslation.displayName
+                        + ".\n\nNow select your original unpatched US ROM.";
+            }
+            dat = RomAssetExtractor.extract(this, rom);
         }
-        if (!BpsPatcher.matchesSource(rom, bps)) {
-            pendingTranslation = TranslationExtractor.extract(rom);
-            return "Found " + pendingTranslation.displayName + ".\n\n"
-                    + "Now select your original (unpatched) US ROM so the rest "
-                    + "of the game data can be built.";
-        }
-        byte[] dat = BpsPatcher.apply(rom, bps);
         if (pendingTranslation != null) {
             dat = TranslationExtractor.addLanguage(dat, pendingTranslation);
         }
@@ -422,7 +421,7 @@ public class SetupActivity extends Activity {
                 if (resultError != null) {
                     setStatus(resultError);
                 } else if (request == REQUEST_PICK_PATCH) {
-                    setPrompt("Local extraction patch selected. Now choose your original US ROM.");
+                    setPrompt("Advanced local extraction patch selected. Now choose your original US ROM.");
                 } else {
                     launchGame();
                 }

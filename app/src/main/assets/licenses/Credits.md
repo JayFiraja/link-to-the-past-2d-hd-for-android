@@ -37,3 +37,13 @@ The first two are documentation references, not dependencies, code imports, coll
 - [Bundled Opus license](app/jni/src/third_party/opus-1.3.1-stripped/COPYING)
 
 Preserve all original copyright and license notices when redistributing eligible source or binaries. Do not interpret any source-code license as a license to distribute original game data. No affiliation with or endorsement by Nintendo, AYN or the listed community projects is implied.
+
+## ROM-only installation support
+
+Version 2.0.2 adapts the existing MIT-licensed extraction tools from the pinned HD-2D remaster / Zelda3 source (the assets directory): the resource extraction and compilation modules, resource-format tables, and ROM reader. OoC's Android bridge uses the user's own local input, avoids image dependencies by reading the original ROM-format sprite/font data directly, and cleans the temporary workspace. No original ROM, pre-extracted game data, soundtrack, or extraction patch is included.
+
+- [Chaquopy 17.2.0](https://github.com/chaquo/chaquopy): Python SDK for Android (MIT).
+- [CPython 3.10](https://www.python.org/): Python runtime (Python Software Foundation and other inherited licenses).
+- [PyYAML 6.0.3](https://github.com/yaml/pyyaml) and [LibYAML](https://github.com/yaml/libyaml): YAML parser/emitter (MIT).
+
+Dependency license notices are included in the app at app/src/main/assets/licenses, alongside the original engine and renderer notices. All game files are generated locally from the player's own supplied input.

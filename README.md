@@ -58,15 +58,15 @@ The lower display tabs were exercised on actual Thor hardware. The companion int
 ## Requirements
 
 - A compatible **ARM64 Android device** supporting OpenGL ES 3.2, floating-point color attachments and float blending. The tested AYN Thor Pro meets these requirements.
-- Your own lawfully obtained compatible game data: either an existing compatible game assets file or the original USA ROM plus a compatible local extraction patch.
+- Your own lawfully obtained, compatible original USA SNES ROM (.sfc or .smc). No additional extraction patch or game assets file is necessary.
 - The signed ARM64 Android APK from GitHub Releases and a supported controller. The companion interface also supports touch.
-- Optional for developers only: Java 21, Android SDK 35 and Android NDK 27.2.12479018 for source builds (Gradle wrapper 8.9 / Android Gradle Plugin 8.5.2).
+- Optional for developers only: Java 21, Python 3.10, Android SDK 35 and Android NDK 27.2.12479018 for source builds (Gradle wrapper 8.9 / Android Gradle Plugin 8.5.2 / Chaquopy 17.2).
 
 Dual-screen Android handhelds are the intended audience. The AYN Thor Pro is the verified hardware target; other devices have not yet been independently validated. No rooting, firmware modification or system performance changes are required.
 
 ## Installation
 
-**[Download the signed ARM64 APK from GitHub Releases](https://github.com/ocarina-of-code/link-to-the-past-2d-hd-for-android/releases/latest).** This is the initial public preview, intended for the AYN Thor Pro and similar ARM64 dual-screen Android handhelds. You do not need a PC, Android Studio, USB debugging, root, or custom firmware to install it.
+**[Download the signed ARM64 APK from GitHub Releases](https://github.com/ocarina-of-code/link-to-the-past-2d-hd-for-android/releases/latest).** This public preview now includes ROM-only setup and is intended for the AYN Thor Pro and similar ARM64 dual-screen Android handhelds. You do not need a PC, Android Studio, USB debugging, root, or custom firmware to install it.
 
 ### 1. Download and install
 
@@ -76,16 +76,14 @@ Dual-screen Android handhelds are the intended audience. The AYN Thor Pro is the
 
 The app is signed with the dedicated OoC Android release certificate. Future releases will use the same application ID and signing identity so you can update without clearing your saves. Back up your saves before updating. SHA-256 checksums are provided alongside releases.
 
-### 2. Set up your own game files once
+### 2. Select your original ROM once
 
-The APK does not include a ROM, soundtrack, extracted game assets, or an extraction patch. You will need compatible files from your own lawfully obtained game.
+1. On the welcome screen, tap **Select ROM**.
+2. Choose your own compatible, unmodified USA-region SNES game file (.sfc or .smc).
+3. Wait for the one-time preparation to finish. The embedded local extractor reads the ROM and generates the data needed by the engine. No separate patch, PC build, or pre-extracted asset download is required. The ROM itself is not retained; temporary working files are cleared when preparation completes.
+4. On later launches the game starts directly. If you have an existing compatible game asset file from another installation, the optional **Import existing game assets** route remains available. Fan translations can be selected first, followed by the original USA ROM as prompted.
 
-Choose one of these two options on the setup screen:
-
-- **Import existing game assets (.dat):** Select your own compatible local game assets file (named zelda3_assets.dat in compatible builds). The app validates the container format and saves it locally; no second file is required.
-- **Select local extraction patch (.bps):** Select your own compatible local extraction patch. Then tap **Select ROM** and choose your original USA SNES ROM (.sfc or .smc). The files are processed locally; the ROM itself is not copied into the app. For a fan translation, select the translated ROM first and then the original US ROM when prompted.
-
-A ROM alone is not sufficient in this initial public preview. The required additional game input is not provided by OoC. Use only compatible data prepared from your own game, and do not download or share copyrighted game files. The setup is normally a one-time step, after which the app starts directly in the game.
+The APK includes extraction software, not any ROM, pre-extracted game assets or original soundtrack. Preparation works offline using only the local file you select.
 
 ### 3. Play
 
@@ -96,7 +94,7 @@ On the tested Thor configuration, the game opens on the upper screen and the com
 | Symptom | What to check |
 | --- | --- |
 | Android refuses to install the APK | Confirm your device supports ARM64 and the APK came from this repository's Releases page. Allow installation from your file manager if prompted. If an earlier local build has a different signing certificate, back up its saves before removing it. |
-| Setup asks for a local extraction patch | Select your own compatible patch before picking your original USA ROM, or import a compatible asset file directly. |
+| ROM setup stops or requests the USA ROM | Use the supported original, unmodified USA release. Leave enough free device storage for the one-time extraction. No patch is required. |
 | Game asset import fails | Check that your file is a compatible game asset container, not a ROM, ZIP, or a differently formatted file. |
 | ROM selection fails or asks for an original US ROM | Select your compatible, unmodified USA game file, not a ZIP archive or a ROM hack (unless following the translation setup). |
 | The companion screen is absent | The AYN Thor Pro is the tested hardware target; check that both displays are enabled. Other dual-screen device configurations have not yet been validated. |
@@ -112,15 +110,9 @@ git clone https://github.com/ocarina-of-code/link-to-the-past-2d-hd-for-android.
 cd link-to-the-past-2d-hd-for-android
 ```
 
-Install Java 21 and Android Studio or the equivalent command-line SDK. In Android Studio's SDK Manager, install Android SDK Platform 35 and NDK (Side by side) 27.2.12479018. Set the SDK location through Android Studio or your local environment. The Gradle wrapper is included.
+Install Java 21, Python 3.10 and Android Studio or the equivalent command-line SDK. In Android Studio's SDK Manager, install Android SDK Platform 35 and NDK (Side by side) 27.2.12479018. Set the SDK location through Android Studio or your local environment. The Gradle wrapper is included.
 
-This is a **source-only** distribution. Game data and extraction inputs are deliberately not included. For local development only, you can optionally place your own authorized compatible extraction patch at:
-
-```
-app/src/main/assets/zelda3_assets.bps
-```
-
-This file is ignored by Git. The public release never includes it. Alternatively, the setup screen supports selecting your own local patch or importing a compatible locally supplied asset file at runtime. The ROM remains a separate local input.
+The source contains code only, not any original game files. The first build resolves the embedded Chaquopy Python and PyYAML dependencies. ROM data is supplied via the local first-launch file picker; no pre-built game assets or extraction patch is needed.
 
 From the project root:
 
@@ -188,6 +180,7 @@ This is a derivative native port, not a new recreation by OoC. The project would
 | [samyost1/zelda3-android](https://github.com/samyost1/zelda3-android/tree/4c9aeb8d5568af134230662bd9c05912e151967a) | Android dual-screen foundation, companion UI, ROM setup and platform integration. |
 | [promptnpray/zelda-a-link-to-the-past-3d-remaster](https://github.com/promptnpray/zelda-a-link-to-the-past-3d-remaster/tree/f568ee6e2657519d42d7e8d40b223e7bf1d5f34d) | The actual HD-2D remaster renderer, corresponding engine changes, 3D presentation and visual effects. |
 | [SDL](https://www.libsdl.org/), [SDL_mixer](https://github.com/libsdl-org/SDL_mixer), and [Opus](https://opus-codec.org/) | Cross-platform runtime and audio dependencies. |
+| [Chaquopy](https://chaquo.com/chaquopy/), [CPython](https://python.org/), and [PyYAML](https://github.com/yaml/pyyaml) / [LibYAML](https://github.com/yaml/libyaml) | Embedded offline runtime for the adapted upstream ROM extraction tools. |
 
 OoC's work is Android ARM64 integration, compatibility adaptations between the existing projects, GLES 3.2 graphics equivalents, handheld performance optimization and validation. Thanks to all original contributors. [Complete credits and license notices](CREDITS.md) include pinned upstream references and the other community projects that inspired the documentation.
 
