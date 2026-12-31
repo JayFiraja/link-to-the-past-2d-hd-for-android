@@ -1,5 +1,12 @@
 # Link to the Past 2D-HD for Android
 
+> **Fork for the Retroid Pocket Duo.** This fork of [ocarina-of-code/link-to-the-past-2d-hd-for-android](https://github.com/ocarina-of-code/link-to-the-past-2d-hd-for-android) adds fixes and support for the Retroid Pocket Duo. All credit for the port and the remaster stays with the authors in [CREDITS.md](CREDITS.md).
+>
+> - **CRT TOP SCREEN** on the lower display now works in the 3D view, where it had no effect. It switches the same filter as **L3 > Picture Filters > Tube (CRT)**.
+> - `./gradlew -PdevBuild :app:assembleDebug` builds "Zelda 2D-HD Dev" (`com.ooc.zelda3hd2d.dev`), which installs beside the public app.
+>
+> **Status:** work in progress. These changes build, but have not been verified on a Retroid Pocket Duo yet. The hardware results below are the upstream author's, from an AYN Thor Pro.
+
 **Dual-screen Android handhelds · AYN Thor Pro · Native ARM64 / OpenGL ES 3.2**
 
 An unofficial Android adaptation of the community HD-2D remaster of *The Legend of Zelda: A Link to the Past*, designed specifically for **dual-screen Android gaming handhelds like the AYN Thor**. The goal is to preserve the desktop remaster's dramatic 3D environments and original pixel-art gameplay while taking advantage of a dedicated second screen, rather than merely making the Windows project run on Android. Maintained by **OoC**.

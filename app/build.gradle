@@ -15,7 +15,7 @@ android {
     ndkVersion '27.2.12479018'
     defaultConfig {
         if (buildAsApplication) {
-            applicationId("com.ooc.zelda3hd2d" + (project.hasProperty("thorEmulator") ? ".emulator" : ""))
+            applicationId("com.ooc.zelda3hd2d" + (project.hasProperty("thorEmulator") ? ".emulator" : "") + (project.hasProperty("devBuild") ? ".dev" : ""))
         }
         minSdkVersion 24
         targetSdkVersion 31
@@ -35,6 +35,8 @@ android {
             // }
         }
     }
+    // -PdevBuild: its own app ID and name, installs beside the public app
+    if (project.hasProperty("devBuild")) sourceSets.debug.res.srcDir 'src/dev/res'
     // release signing: put a keystore.properties next to the root build.gradle
     // (storeFile/storePassword/keyAlias/keyPassword); without it the release
     // build is simply unsigned, so the repo still builds for everyone
