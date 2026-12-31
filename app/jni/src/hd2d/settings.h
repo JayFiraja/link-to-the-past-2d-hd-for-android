@@ -30,6 +30,8 @@ extern Hd2dPrefs g_hd2d_prefs;
 
 void Hd2dSettings_Load(void);    // after the configuration file, before the sound starts
 void Hd2dSettings_Save(void);
+void Hd2dSettings_SetCrt(bool on);  // the switch on the lower screen: the tube in the 3D view, and the filter of the flat one
+bool Hd2dSettings_Crt(void);        // whether the view that is shown now has one of them
 void Hd2dSettings_Ask(void);     // opens as soon as the picture is not black, or closes
 bool Hd2dSettings_Open(void);    // the game stands still
 // `key`: the SDL key, 0 for a controller. `cmd`: what it does in the game.

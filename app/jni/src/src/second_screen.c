@@ -15,6 +15,7 @@
 #include "zelda_rtl.h"
 #include "snes/ppu.h"
 #include "second_screen_tables.h"
+#include "hd2d/settings.h"
 
 // Save-state thumbnail size, in the 8:7 shape of the 256x224 SNES picture.
 // The JNI/Java sides hardcode the same numbers (as the other render_* do).
@@ -466,7 +467,7 @@ void SS_SetCrtFilter(bool on) { g_pending_crt_filter = on ? 1 : 0; }
 bool SS_IsCrtFilter(void) {
   int pending = g_pending_crt_filter;
   if (pending >= 0) return pending != 0;
-  return g_config.crt_filter;
+  return Hd2dSettings_Crt();
 }
 
 void SS_SetHudHidden(bool hide) { g_pending_hide_hud = hide ? 1 : 0; }
@@ -594,7 +595,7 @@ void SecondScreen_RunFrameHook(void) {
   int crt = g_pending_crt_filter;
   if (crt >= 0) {
     g_pending_crt_filter = -1;
-    g_config.crt_filter = crt != 0;  // the renderer picks it up on the next frame
+    Hd2dSettings_SetCrt(crt != 0);  // the renderer picks it up on the next frame
   }
   int hh = g_pending_hide_hud;
   if (hh >= 0) {

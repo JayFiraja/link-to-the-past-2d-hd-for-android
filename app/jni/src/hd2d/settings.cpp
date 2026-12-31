@@ -293,6 +293,24 @@ extern "C" void Hd2dSettings_Save(void) {
   fclose(f);
 }
 
+static bool Shows3D() {
+  return (g_config.output_method == kOutputMethod_OpenGL || g_config.output_method == kOutputMethod_OpenGL_ES) && Hd2d_IsOn(0);
+}
+
+extern "C" void Hd2dSettings_SetCrt(bool on) {
+  static int last = 1;  // the shape chosen in the menu comes back
+  int &tube = g_hd2d_prefs.tube;
+  if (tube) last = tube;
+  g_config.crt_filter = on;
+  if (!on) tube = 0;
+  else if (Shows3D()) tube = last;
+  Hd2dSettings_Save();
+}
+
+extern "C" bool Hd2dSettings_Crt(void) {
+  return g_hd2d_prefs.tube || (!Shows3D() && g_config.crt_filter);
+}
+
 extern "C" void Hd2dSettings_Ask(void) {
   if (g_open) g_open = false; else g_ask = true;
 }
