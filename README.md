@@ -3,6 +3,9 @@
 > **Fork for the Retroid Pocket Duo.** This fork of [ocarina-of-code/link-to-the-past-2d-hd-for-android](https://github.com/ocarina-of-code/link-to-the-past-2d-hd-for-android) adds fixes and support for the Retroid Pocket Duo. All credit for the port and the remaster stays with the authors in [CREDITS.md](CREDITS.md).
 >
 > - **CRT TOP SCREEN** on the lower display now works in the 3D view, where it had no effect. It switches the same filter as **L3 > Picture Filters > Tube (CRT)**.
+> - Link no longer shows through or on top of walls on stairs and in north and south doors.
+> - **SWAP AB AND XY** on the lower display matches the printed buttons when the handheld is in its Xbox button mode. **REMAP BUTTONS** changes single buttons.
+> - The right stick turns the camera up to 45 degrees to each side and tilts it. It swings back when released, unless **KEEP CAMERA OFFSET** is on.
 > - `./gradlew -PdevBuild :app:assembleDebug` builds "Zelda 2D-HD Dev" (`com.ooc.zelda3hd2d.dev`), which installs beside the public app.
 >
 > **Status:** work in progress. The CRT toggle was tested on a physical Retroid Pocket Duo in the 3D view: on, off and after a restart. Longer play sessions and performance have not been tested there. The hardware results below are the upstream author's, from an AYN Thor Pro.

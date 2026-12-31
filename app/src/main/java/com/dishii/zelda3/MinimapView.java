@@ -144,7 +144,7 @@ public class MinimapView extends View {
     // touch regions (recomputed during draw)
     private final RectF tabItemsR = new RectF(), tabGearR = new RectF(), tabMapR = new RectF();
     private final RectF tabSettingsR = new RectF(), remapBackR = new RectF();
-    private final RectF[] settingsRowR = new RectF[12 + FEAT_MASKS.length];
+    private final RectF[] settingsRowR = new RectF[14 + FEAT_MASKS.length];
     private final RectF[] remapRowR = new RectF[12];
     private final RectF mapAreaR = new RectF(), yRingR = new RectF(), xRingR = new RectF();
 
@@ -163,6 +163,7 @@ public class MinimapView extends View {
     // which screen hosts the game; toggling takes effect on the next app start
     private boolean swapScreens, swapScreensApplied;
     private boolean autosave;
+    private boolean swapFace;           // A/B and X/Y arrive swapped from this pad
     // scanlines over this screen; the top screen's filter is a separate option
     private boolean crtBottom;
     private Paint scanPaint;
@@ -269,6 +270,7 @@ public class MinimapView extends View {
         xRing = readIniBool("[General]", "SecondScreenXItemRing");
         swapScreens = swapScreensApplied = readIniBool("[General]", "SecondScreenSwap");
         autosave = readIniBool("[General]", "Autosave");
+        swapFace = readIniBool("[General]", "SwapFaceButtons");
         crtBottom = readIniBool("[General]", "SecondScreenCrt");
         String msu = readIni("[Sound]", "EnableMSU");
         msuOn = msuOnApplied = iniEnabled(msu);
@@ -979,11 +981,12 @@ public class MinimapView extends View {
         }
         drawText(c, "SETTINGS", r.centerX() - textWidth("SETTINGS", 3 * u) / 2, r.top + 18 * u, 3 * u);
 
-        boolean ws = false, crt = false, hudHidden = false;
+        boolean ws = false, crt = false, hudHidden = false, keepLook = false;
         int feats = 0;
         if (!nativeBroken) {
             ws = GameState.isWidescreen();
             crt = GameState.isCrtFilter();
+            keepLook = GameState.isKeepLook();
             hudHidden = GameState.isHudHidden();
             feats = GameState.getFeatures();
         }
@@ -1009,25 +1012,27 @@ public class MinimapView extends View {
             String label, v;
             if (i == 0) { label = "SAVE STATES"; v = null; }
             else if (i == 1) { label = "REMAP BUTTONS"; v = null; }
-            else if (i == 2) { label = "SAVE STATE"; v = rowFlash(i, ""); }
-            else if (i == 3) { label = "LOAD STATE"; v = rowFlash(i, stateFile().exists() ? "" : "EMPTY"); }
-            else if (i == 4) { label = "AUTOSAVE"; v = autosave ? "ON" : "OFF"; }
-            else if (i == 5) { label = "WIDESCREEN"; v = ws ? "ON" : "OFF"; }
-            else if (i == 6) { label = "CRT TOP SCREEN"; v = crt ? "ON" : "OFF"; }
-            else if (i == 7) { label = "CRT THIS SCREEN"; v = crtBottom ? "ON" : "OFF"; }
-            else if (i == 8) { label = "TOP SCREEN HUD"; v = hudHidden ? "OFF" : "ON"; }
-            else if (i == 9) { label = "X ITEM RING"; v = xRing ? "ON" : "OFF"; }
-            else if (i == 10) {
+            else if (i == 2) { label = "SWAP AB AND XY"; v = swapFace ? "ON" : "OFF"; }
+            else if (i == 3) { label = "SAVE STATE"; v = rowFlash(i, ""); }
+            else if (i == 4) { label = "LOAD STATE"; v = rowFlash(i, stateFile().exists() ? "" : "EMPTY"); }
+            else if (i == 5) { label = "AUTOSAVE"; v = autosave ? "ON" : "OFF"; }
+            else if (i == 6) { label = "WIDESCREEN"; v = ws ? "ON" : "OFF"; }
+            else if (i == 7) { label = "CRT TOP SCREEN"; v = crt ? "ON" : "OFF"; }
+            else if (i == 8) { label = "CRT THIS SCREEN"; v = crtBottom ? "ON" : "OFF"; }
+            else if (i == 9) { label = "TOP SCREEN HUD"; v = hudHidden ? "OFF" : "ON"; }
+            else if (i == 10) { label = "KEEP CAMERA OFFSET"; v = keepLook ? "ON" : "OFF"; }
+            else if (i == 11) { label = "X ITEM RING"; v = xRing ? "ON" : "OFF"; }
+            else if (i == 12) {
                 label = "SWAP SCREENS";
                 v = swapScreens != swapScreensApplied ? "RESTART" : (swapScreens ? "ON" : "OFF");
             }
-            else if (i == 11) {
+            else if (i == 13) {
                 label = "MSU-1 MUSIC";
                 v = !msuPack ? "NO PACK"
                         : msuOn != msuOnApplied ? "RESTART" : (msuOn ? "ON" : "OFF");
             }
             else {
-                int f = i - 12;
+                int f = i - 14;
                 label = FEAT_LABELS[f];
                 v = (((feats & FEAT_MASKS[f]) != 0) ^ FEAT_INVERT[f]) ? "ON" : "OFF";
             }
@@ -1070,37 +1075,43 @@ public class MinimapView extends View {
                 GameState.getGamepadControls(padControls);
                 remapMode = true;
             } else if (i == 2) {
+                swapFace = !swapFace;
+                GameState.setSwapFaceButtons(swapFace);
+                updateIni("[General]", "SwapFaceButtons", swapFace ? "1" : "0");
+            } else if (i == 3) {
                 stateFile().getParentFile().mkdirs();
                 GameState.saveState();
                 rowFlashSet(i, "SAVED");
-            } else if (i == 3) {
+            } else if (i == 4) {
                 if (stateFile().exists()) {
                     GameState.loadState();
                     rowFlashSet(i, "LOADED");
                 } else {
                     rowFlashSet(i, "EMPTY");
                 }
-            } else if (i == 4) {
+            } else if (i == 5) {
                 autosave = !autosave;
                 GameState.setAutosave(autosave);
                 updateIni("[General]", "Autosave", autosave ? "1" : "0");
-            } else if (i == 5) {
+            } else if (i == 6) {
                 boolean on = !GameState.isWidescreen();
                 GameState.setWidescreen(on);
                 updateIni("[General]", "ExtendedAspectRatio", on ? "16:9" : "4:3");
-            } else if (i == 6) {
+            } else if (i == 7) {
                 boolean on = !GameState.isCrtFilter();
                 GameState.setCrtFilter(on);
                 updateIni("[Graphics]", "CrtFilter", on ? "1" : "0");
-            } else if (i == 7) {
+            } else if (i == 8) {
                 crtBottom = !crtBottom;
                 updateIni("[General]", "SecondScreenCrt", crtBottom ? "1" : "0");
-            } else if (i == 8) {
+            } else if (i == 9) {
                 boolean hide = !GameState.isHudHidden();
                 GameState.setHudHidden(hide);
                 getContext().getSharedPreferences("secondscreen", 0)
                         .edit().putBoolean("hideTopHud", hide).apply();
-            } else if (i == 9) {
+            } else if (i == 10) {
+                GameState.setKeepLook(!GameState.isKeepLook());
+            } else if (i == 11) {
                 xRing = !xRing;
                 armedRing = 0;
                 updateIni("[General]", "SecondScreenXItemRing", xRing ? "1" : "0");
@@ -1110,12 +1121,12 @@ public class MinimapView extends View {
                     GameState.setFeature(FEAT_MASKS[0], true);
                     updateIni(FEAT_SECTIONS[0], FEAT_KEYS[0], "1");
                 }
-            } else if (i == 10) {
+            } else if (i == 12) {
                 // needs the game window rebuilt on the other display, which only
                 // happens at activity launch - the row shows RESTART until then
                 swapScreens = !swapScreens;
                 updateIni("[General]", "SecondScreenSwap", swapScreens ? "1" : "0");
-            } else if (i == 11) {
+            } else if (i == 13) {
                 // with no pack installed there is nothing to switch on, so the
                 // row just reads NO PACK and does nothing
                 if (!msuPack) return;
@@ -1125,7 +1136,7 @@ public class MinimapView extends View {
                 msuOn = !msuOn;
                 updateIni("[Sound]", "EnableMSU", msuOn ? msuOnValue : "false");
             } else {
-                int f = i - 12;
+                int f = i - 14;
                 boolean on = (GameState.getFeatures() & FEAT_MASKS[f]) == 0;
                 GameState.setFeature(FEAT_MASKS[f], on);
                 updateIni(FEAT_SECTIONS[f], FEAT_KEYS[f], on ? "1" : "0");

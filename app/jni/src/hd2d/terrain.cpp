@@ -5451,15 +5451,24 @@ Terrain::Way Terrain::DoorAt(float wx, float wy, float *edge) const {
   return kNoDoor;
 }
 
+bool Terrain::InWall(float wx, float wy) const {
+  const int x = (int)std::floor((wx - x0_) / kCell), y = (int)std::floor((wy - 6 - y0_) / kCell);
+  if (!room_ || ground_.empty() || (x >= 0 && y >= 0 && x < w_ && y < h_ && room_door_[I(x, y)] == 0)) return false;
+  float edge;
+  const Way way = DoorAt(wx, wy, &edge);
+  return way != kWest && way != kEast;
+}
+
 float Terrain::LadderFront(float wx, float wy) const {
   const float before = wy + GroundAt(wx, wy), kAhead = 4;
   if (ground_.empty()) return before;
   if (room_) {  // in a door one stands inside of the wall
     const int cx = (int)((wx - x0_) / kCell), cy = (int)((wy - 6 - y0_) / kCell);
-    return cx >= 0 && cy >= 0 && cx < w_ && cy < h_ && room_door_[I(cx, cy)] == 1 ? before + 48 : before;
+    if (cx >= 0 && cy >= 0 && cx < w_ && cy < h_ && room_door_[I(cx, cy)] == 1) return before + kInDoor;
   }
   auto rung = [&](float y) {
     const int cx = (int)((wx - x0_) / kCell), cy = (int)((y - y0_) / kCell);
+    if (room_) return cx >= 0 && y >= y0_ && cx < w_ && cy < h_ && room_door_[I(cx, cy)] == 0 && room_high_[I(cx, cy)] > room_low_[I(cx, cy)];
     return cx >= 0 && y >= y0_ && cx < w_ && cy < h_ && (kind_[I(cx, cy)] == kStairs || ladder_[I(cx, cy)] >= 0);
   };
   if (!rung(wy) && !rung(wy - 4)) return before;

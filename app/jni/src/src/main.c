@@ -629,7 +629,7 @@ int main(int argc, char** argv) {
         continue;
       switch(event.type) {
       case SDL_CONTROLLERDEVICEREMOVED:
-        if (g_gamepad && SDL_GameControllerFromInstanceID(event.cdevice.which) == g_gamepad) SDL_GameControllerClose(g_gamepad), g_gamepad = NULL;
+        if (g_gamepad && SDL_GameControllerFromInstanceID(event.cdevice.which) == g_gamepad) SDL_GameControllerClose(g_gamepad), g_gamepad = NULL, Hd2dLook_Stick(0, 0);
         break;
       case SDL_CONTROLLERDEVICEADDED:
         OpenOneGamepad(event.cdevice.which);
@@ -945,11 +945,12 @@ static void OpenOneGamepad(int i) {
 }
 
 static int RemapSdlButton(int button) {
+  bool swap = g_config.swap_face_buttons;
   switch (button) {
-  case SDL_CONTROLLER_BUTTON_A: return kGamepadBtn_A;
-  case SDL_CONTROLLER_BUTTON_B: return kGamepadBtn_B;
-  case SDL_CONTROLLER_BUTTON_X: return kGamepadBtn_X;
-  case SDL_CONTROLLER_BUTTON_Y: return kGamepadBtn_Y;
+  case SDL_CONTROLLER_BUTTON_A: return swap ? kGamepadBtn_B : kGamepadBtn_A;
+  case SDL_CONTROLLER_BUTTON_B: return swap ? kGamepadBtn_A : kGamepadBtn_B;
+  case SDL_CONTROLLER_BUTTON_X: return swap ? kGamepadBtn_Y : kGamepadBtn_X;
+  case SDL_CONTROLLER_BUTTON_Y: return swap ? kGamepadBtn_X : kGamepadBtn_Y;
   case SDL_CONTROLLER_BUTTON_BACK: return kGamepadBtn_Back;
   case SDL_CONTROLLER_BUTTON_GUIDE: return kGamepadBtn_Guide;
   case SDL_CONTROLLER_BUTTON_START: return kGamepadBtn_Start;
@@ -1020,6 +1021,12 @@ static float ApproximateAtan2(float y, float x) {
 
 static void HandleGamepadAxisInput(int gamepad_id, int axis, int value) {
   static int last_gamepad_id, last_x, last_y;
+  static float look[2];
+  if (axis == SDL_CONTROLLER_AXIS_RIGHTX || axis == SDL_CONTROLLER_AXIS_RIGHTY) {
+    look[axis == SDL_CONTROLLER_AXIS_RIGHTY] = value / 32767.0f;
+    Hd2dLook_Stick(look[0], look[1]);
+    return;
+  }
   if (axis == SDL_CONTROLLER_AXIS_LEFTX || axis == SDL_CONTROLLER_AXIS_LEFTY) {
     // ignore other gamepads unless they have a big input
     if (last_gamepad_id != gamepad_id) {

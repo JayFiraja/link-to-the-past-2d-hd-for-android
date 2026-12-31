@@ -53,6 +53,7 @@ typedef struct Hd2dPart {
   int order;        // lower is drawn in front
   int figure;       // the same number for all parts of a figure, -1: belongs to none
   int hidden;       // this many rows at the top are covered by something
+  uint16_t veil[16];  // on Link and who follows him in a room: the pixels of each row that the drawing of the room hides in the 2D picture, bit x for column x
   int stone;        // >= 0: not a figure, but a piece of the drawing of this stone
   int stone_x, stone_y;  // where in that drawing
 } Hd2dPart;

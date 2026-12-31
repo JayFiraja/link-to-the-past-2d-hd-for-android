@@ -12,13 +12,13 @@ bool SS_RenderLetterSheet(uint32 *px); bool SS_RenderWorldMap(uint32 *px, bool d
 bool SS_RenderLinkFace(uint32 *px, int chunk); int SS_GetDungeonLayout(int palace, uint8 *out, int cap);
 bool SS_RenderDungeonFloor(int palace, int floorIdx, uint32 *px); bool SS_RenderMapIcons(int palace, uint32 *px);
 void SS_EquipSlot(int slot); void SS_SetWidescreen(bool on); bool SS_IsWidescreen(void);
-void SS_SetCrtFilter(bool on); bool SS_IsCrtFilter(void);
+void SS_SetCrtFilter(bool on); bool SS_IsCrtFilter(void); void SS_SetKeepLook(bool on); bool SS_IsKeepLook(void);
 void SS_SetHudHidden(bool hide); bool SS_IsHudHidden(void); void SS_ArmButtonCapture(bool arm);
 int SS_GetCapturedButton(void); void SS_GetGamepadControls(int *out); void SS_SetGamepadControls(const int *in);
 int SS_GetEquippedSlotX(void); void SS_AssignSlotX(int slot);
 uint32 SS_GetFeatures(void); void SS_SetFeature(unsigned mask, bool on);
 bool SS_GetIndoorExit(int *out);
-void SS_SaveLoadState(bool save); void SS_SetAutosave(bool on);
+void SS_SaveLoadState(bool save); void SS_SetAutosave(bool on); void SS_SetSwapFaceButtons(bool on);
 void SS_RequestSaveState(int slot); void SS_RequestLoadState(int slot);
 bool SS_TakeThumbnail(uint32 *out);
 
@@ -112,6 +112,8 @@ JNIEXPORT void JNICALL Java_com_dishii_zelda3_GameState_setWidescreen(JNIEnv *en
 JNIEXPORT jboolean JNICALL Java_com_dishii_zelda3_GameState_isWidescreen(JNIEnv *env, jclass clazz) { return SS_IsWidescreen(); }
 JNIEXPORT void JNICALL Java_com_dishii_zelda3_GameState_setCrtFilter(JNIEnv *env, jclass clazz, jboolean on) { SS_SetCrtFilter(on); }
 JNIEXPORT jboolean JNICALL Java_com_dishii_zelda3_GameState_isCrtFilter(JNIEnv *env, jclass clazz) { return SS_IsCrtFilter(); }
+JNIEXPORT void JNICALL Java_com_dishii_zelda3_GameState_setKeepLook(JNIEnv *env, jclass clazz, jboolean on) { SS_SetKeepLook(on); }
+JNIEXPORT jboolean JNICALL Java_com_dishii_zelda3_GameState_isKeepLook(JNIEnv *env, jclass clazz) { return SS_IsKeepLook(); }
 JNIEXPORT void JNICALL Java_com_dishii_zelda3_GameState_setHudHidden(JNIEnv *env, jclass clazz, jboolean hide) { SS_SetHudHidden(hide); }
 JNIEXPORT jboolean JNICALL Java_com_dishii_zelda3_GameState_isHudHidden(JNIEnv *env, jclass clazz) { return SS_IsHudHidden(); }
 JNIEXPORT jint JNICALL Java_com_dishii_zelda3_GameState_getFeatures(JNIEnv *env, jclass clazz) { return (jint)SS_GetFeatures(); }
@@ -119,6 +121,7 @@ JNIEXPORT void JNICALL Java_com_dishii_zelda3_GameState_setFeature(JNIEnv *env, 
 JNIEXPORT void JNICALL Java_com_dishii_zelda3_GameState_saveState(JNIEnv *env, jclass clazz) { SS_SaveLoadState(true); }
 JNIEXPORT void JNICALL Java_com_dishii_zelda3_GameState_loadState(JNIEnv *env, jclass clazz) { SS_SaveLoadState(false); }
 JNIEXPORT void JNICALL Java_com_dishii_zelda3_GameState_setAutosave(JNIEnv *env, jclass clazz, jboolean on) { SS_SetAutosave(on); }
+JNIEXPORT void JNICALL Java_com_dishii_zelda3_GameState_setSwapFaceButtons(JNIEnv *env, jclass clazz, jboolean on) { SS_SetSwapFaceButtons(on); }
 JNIEXPORT void JNICALL Java_com_dishii_zelda3_GameState_armButtonCapture(JNIEnv *env, jclass clazz, jboolean arm) { SS_ArmButtonCapture(arm); }
 JNIEXPORT jint JNICALL Java_com_dishii_zelda3_GameState_getCapturedButton(JNIEnv *env, jclass clazz) { return SS_GetCapturedButton(); }
 

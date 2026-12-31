@@ -475,7 +475,7 @@ private:
     for (int k = r; k > 2; k -= 2) Disc(out, p, k, t, alpha * 2 / r);
   }
   // The same place on the screen but closer, so that the ground does not cut a round shine off.
-  static Vec3 Nearer(const Vec3 &p, float by) { return { p.x, p.y + by * std::sin(g_pitch), p.z + by * std::cos(g_pitch) }; }
+  static Vec3 Nearer(const Vec3 &p, float by) { return p + g_turn * Vec3{ 0, by * std::sin(g_pitch), by * std::cos(g_pitch) }; }
   void Flush(Floats &v) {
     if (v.empty()) return;
     glBindVertexArray(vao_), glBindBuffer(GL_ARRAY_BUFFER, vbo_);
@@ -1858,7 +1858,7 @@ if (Edge(px, py) < 10 || terrain_->TopAt(px, py, &top) || terrain_->TopAt(px, py
       const float half = 60, c[4] = { kGlow[i].r * power, kGlow[i].g * power, kGlow[i].b * power, half / 100 };
       for (int k : { 0, 1, 2, 0, 2, 3 }) {
         const float x = k == 1 || k == 2 ? half : -half, y = k > 1 ? half : -half;
-        Push(faces_, { p.x + x, p.y + y * std::cos(g_pitch), p.z - y * std::sin(g_pitch) }, x, y, c);
+        Push(faces_, p + g_turn * Vec3{ x, y * std::cos(g_pitch), -y * std::sin(g_pitch) }, x, y, c);
       }
       for (int k = 0; k < 9; k++) {
         const float t = time_ * (0.45f + 0.03f * k) + k * 0.37f + i * 0.21f, age = t - std::floor(t);

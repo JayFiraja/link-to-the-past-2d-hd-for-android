@@ -34,6 +34,10 @@ public class GameState {
     /** Toggle the CRT filter (scanlines + rgb mask) at runtime; applied on the game thread. */
     public static native void setCrtFilter(boolean on);
     public static native boolean isCrtFilter();
+    /** Keep the camera where the right stick turned it instead of letting it swing back. */
+    public static native void setKeepLook(boolean on);
+    /** Whether the camera stays where the right stick turned it. */
+    public static native boolean isKeepLook();
     /** Blank the game's own HUD strip on the top screen; applied on the game thread. */
     public static native void setHudHidden(boolean hide);
     public static native boolean isHudHidden();
@@ -48,6 +52,8 @@ public class GameState {
     public static native void loadState();
     /** Save state to slot 0 on exit and reload it on launch (the ini Autosave option). */
     public static native void setAutosave(boolean on);
+    /** Swap A with B and X with Y, for pads whose printed buttons differ from what they report. */
+    public static native void setSwapFaceButtons(boolean on);
     /** Arm (or cancel) capture of the next gamepad button press; the press is swallowed. */
     public static native void armButtonCapture(boolean arm);
     /** The captured button index, consuming it; -2 = still waiting, -1 = idle. */

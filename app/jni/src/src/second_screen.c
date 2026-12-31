@@ -427,6 +427,7 @@ static volatile int g_pending_equip_slot;
 static volatile int g_pending_assign_x_slot;
 static volatile int g_pending_widescreen = -1;
 static volatile int g_pending_crt_filter = -1;
+static volatile int g_pending_keep_look = -1;
 static volatile int g_pending_hide_hud = -1;
 static volatile int g_pending_controls_set;
 static uint8 g_pending_controls[12];
@@ -470,6 +471,12 @@ bool SS_IsCrtFilter(void) {
   return Hd2dSettings_Crt();
 }
 
+void SS_SetKeepLook(bool on) { g_pending_keep_look = on ? 1 : 0; }
+bool SS_IsKeepLook(void) {
+  int pending = g_pending_keep_look;
+  return pending >= 0 ? pending != 0 : g_hd2d_prefs.keep_look != 0;
+}
+
 void SS_SetHudHidden(bool hide) { g_pending_hide_hud = hide ? 1 : 0; }
 
 bool SS_IsHudHidden(void) {
@@ -498,6 +505,7 @@ void SS_SetFeature(unsigned mask, bool on) {
 void SS_SaveLoadState(bool save) { g_pending_saveload = save ? 1 : 2; }
 
 void SS_SetAutosave(bool on) { g_config.autosave = on; }
+void SS_SetSwapFaceButtons(bool on) { g_config.swap_face_buttons = on; }
 
 // ---- save states ----
 // The picker drives SaveLoadSlot, which touches audio state, so the request is
@@ -596,6 +604,11 @@ void SecondScreen_RunFrameHook(void) {
   if (crt >= 0) {
     g_pending_crt_filter = -1;
     Hd2dSettings_SetCrt(crt != 0);  // the renderer picks it up on the next frame
+  }
+  int keep_look = g_pending_keep_look;
+  if (keep_look >= 0) {
+    g_pending_keep_look = -1;
+    Hd2dSettings_SetKeepLook(keep_look != 0);
   }
   int hh = g_pending_hide_hud;
   if (hh >= 0) {

@@ -24,6 +24,8 @@ typedef struct Hd2dPrefs {
   int angle;        // of the camera, in degrees more than the usual 41
   int game_language;  // see language.h, -1: nothing chosen yet
   int effects_off;  // a bit for each part of the effects, see hd2d.h
+  int keep_look;    // the camera stays where the right stick has turned it
+  int look[2];      // there: to the side and down, in percent of the most
 } Hd2dPrefs;
 enum { kHd2dAngle_Usual = 41, kHd2dAngle_Least = 30, kHd2dAngle_Most = 55 };
 extern Hd2dPrefs g_hd2d_prefs;
@@ -32,6 +34,10 @@ void Hd2dSettings_Load(void);    // after the configuration file, before the sou
 void Hd2dSettings_Save(void);
 void Hd2dSettings_SetCrt(bool on);  // the switch on the lower screen: the tube in the 3D view, and the filter of the flat one
 bool Hd2dSettings_Crt(void);        // whether the view that is shown now has one of them
+void Hd2dSettings_SetKeepLook(bool on);  // the switch on the lower screen, off also turns the camera back
+extern float g_hd2d_look[2];     // how far the camera is turned to the side and down, -1 to 1
+void Hd2dLook_Stick(float x, float y);   // the right stick, -1 to 1
+void Hd2dLook_Run(float dt);     // once for each picture
 void Hd2dSettings_Ask(void);     // opens as soon as the picture is not black, or closes
 bool Hd2dSettings_Open(void);    // the game stands still
 // `key`: the SDL key, 0 for a controller. `cmd`: what it does in the game.

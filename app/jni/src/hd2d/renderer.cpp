@@ -57,6 +57,14 @@ float Dot(Vec3 a, Vec3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 Vec3 Cross(Vec3 a, Vec3 b) { return { a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x }; }
 Vec3 Normalize(Vec3 a) { return a * (1.0f / std::sqrt(Dot(a, a))); }
 
+// A rotation. It has to have the length 1.
+struct Quat { float w, x, y, z; };
+Quat Turn(Vec3 axis, float angle) { const Vec3 v = axis * std::sin(angle / 2); return { std::cos(angle / 2), v.x, v.y, v.z }; }
+Vec3 operator*(const Quat &q, Vec3 a) {
+  const Vec3 u = { q.x, q.y, q.z }, t = Cross(u, a) * 2;
+  return a + t * q.w + Cross(u, t);
+}
+
 struct Mat4 { float m[16]; };  // column major
 Mat4 Mul(const Mat4 &a, const Mat4 &b) {
   Mat4 r{};
@@ -86,6 +94,8 @@ Mat4 Ortho(float half_w, float half_h, float n, float f) {
 // ------------------------------------------------------------- look & feel --
 const float kUsualPitch = 41.0f * 3.14159f / 180;
 float g_pitch = kUsualPitch;           // how steeply the camera looks down, the player can change it
+const float kMostYaw = 45 * 3.14159f / 180, kMostTilt = 12 * 3.14159f / 180;  // so far the right stick turns the camera to each side
+Quat g_turn = { 1, 0, 0, 0 };          // of the camera around Link
 const float kTanHalfFov = 0.206f;      // 23 degrees: a long lens keeps the miniature look, and the far end hardly wider than the near one
 const float kDistance = 448.5f;
 const float kSideDoor = 16;            // the same for one in a wall at the side
@@ -426,6 +436,7 @@ private:
   bool filters_ = false, effects_on_ = true;
   Effects effects_;
   float air_ = 0;    // and for desert (above 0) and swamp
+  float yaw_ = 0;                  // how far the right stick has turned the camera around Link
   float soft_x_ = 0, soft_y_ = 0;  // where the camera is on its way after the game's
   float meadow_ = 0;  // and for the wet meadows around the watergate
   int realm_ = 0;  // the mood of the dark world whose light is on, and how far it has come
@@ -638,14 +649,38 @@ void Renderer::UploadSprites(const Hd2dScene &s, const Mat4 &vp, int width, int 
   // How close to the camera each part stands. Some reach further south than the feet, like a sword or the
   // foot of a step, and come closer for that. What the game draws in front of them must come along.
   std::vector<float> near(s.num_parts);
+  // Who walks into the northern or southern wall of a room is hidden by the same pixels as in the 2D picture.
+  auto veiled = [&](const Hd2dPart &p) {
+    const int kind = p.figure < 0 || p.stone >= 0 || p.in_air || s.in_pipe || s.in_mouth ? 0 : p.figure / 32 % 8;
+    return (kind == kHd2dOwner_Link || kind == kHd2dOwner_Follower) && terrain_.InWall(p.foot_x, p.foot_y);
+  };
+  std::vector<uint8_t> veil(s.num_parts);
+  for (int i = 0; i < s.num_parts; i++) veil[i] = veiled(s.parts[i]);
+  auto feet_hidden = [&](int figure) {
+    int shown = 0;
+    for (int i = 0; i < s.num_parts; i++) {
+      const Hd2dPart &p = s.parts[i];
+      for (int y = 0; y < p.size && veil[i] && p.figure == figure; y++) shown += p.y + y >= p.foot_y - 8 && p.y + y < p.foot_y && (uint16_t)~(p.veil[y] | (p.size == 8 ? 0xff00 : 0));
+    }
+    return !shown;
+  };
   auto ground = [&](const Hd2dPart &p, float y) { return p.in_air ? link_h_ : p.level_x >= 0 ? terrain_.GroundAt(p.level_x, p.level_y, p.below) : terrain_.GroundAt(p.foot_x, y, p.below); };
   for (int i = s.num_parts - 1; i >= 0; i--) {
     const Hd2dPart &p = s.parts[i];
     near[i] = p.base_y + ground(p, p.base_y);
     if (!p.in_air && p.level_x < 0 && !(p.below && terrain_.UnderBridge(p.foot_x, p.base_y))) near[i] = std::max(near[i], terrain_.LadderFront(p.foot_x, p.base_y));
+    if (veil[i]) near[i] = std::max(near[i], p.base_y + ground(p, p.base_y) + Terrain::kInDoor);
     for (int k = i + 1; k < s.num_parts && p.figure >= 0; k++)
       if (s.parts[k].figure == p.figure) { near[i] = std::max(near[i], near[k]); break; }
   }
+  // Link and who follows him overlap at a door. There both are as close as the closer one, and the order of the 2D picture decides.
+  float closest[2] = {}, foot[2] = {};
+  int first[2] = { 128, 128 };
+  auto pair = [&](const Hd2dPart &p) { const int kind = p.figure < 0 || p.stone >= 0 || p.in_air ? 0 : p.figure / 32 % 8; return kind == kHd2dOwner_Link ? 0 : kind == kHd2dOwner_Follower ? 1 : -1; };
+  for (int i = 0; i < s.num_parts && s.indoors; i++)
+    if (const int k = pair(s.parts[i]); k >= 0) closest[k] = std::max(closest[k], near[i]), foot[k] = s.parts[i].foot_y, first[k] = std::min(first[k], s.parts[i].order);
+  if (foot[0] > 0 && foot[1] > 0 && std::fabs(foot[0] - foot[1]) < 24)
+    for (int i = 0; i < s.num_parts; i++) if (const int k = pair(s.parts[i]); k >= 0) near[i] = std::max(closest[0], closest[1]) + (first[k] < first[1 - k] ? 4 : 0);
   // Below the feet the drawings have a few empty rows. The shadows start at the lowest row one can see, or the figures
   // would seem to float. What really is in the air is drawn far above its place, there nothing changes.
   std::vector<float> gap(s.num_parts, 0);
@@ -679,7 +714,7 @@ void Renderer::UploadSprites(const Hd2dScene &s, const Mat4 &vp, int width, int 
     for (int i = 0; i < s.num_parts; i++) {
       const Hd2dPart &p = s.parts[i];
       const int kind = p.figure < 0 ? 0 : p.figure / 32 % 8;
-      if (kind == 0 || p.stone >= 0 || p.flat || p.glows || p.lies || p.ghost || p.whirl > 0 || p.in_air || kind == kHd2dOwner_Garnish || under_cape(p) || (s.deep_in && kind == kHd2dOwner_Link)) continue;
+      if (kind == 0 || p.stone >= 0 || p.flat || p.glows || p.lies || p.ghost || p.whirl > 0 || p.in_air || kind == kHd2dOwner_Garnish || under_cape(p) || (s.deep_in && kind == kHd2dOwner_Link) || (veil[i] && feet_hidden(p.figure))) continue;
       int k = 0;
       while (k < num_dots_ && dot_figure[k] != p.figure) k++;
       if (k == 24) continue;
@@ -734,7 +769,7 @@ void Renderer::UploadSprites(const Hd2dScene &s, const Mat4 &vp, int width, int 
         int k = 7 - (sx & 7);
         int c = (a[0] >> k & 1) | (a[0] >> (k + 8) & 1) << 1 | (a[8] >> k & 1) << 2 | (a[8] >> (k + 8) & 1) << 3;
         uint32_t &d = px[(oy + y) * tw + ox + x];
-        if (!c || d) continue;  // the first of two pieces is in front
+        if (!c || d || (veil[i] && p.veil[y] >> x & 1)) continue;  // the first of two pieces is in front
         uint16_t colour = pal[c];
         if (s.crystal && p.palette == 13) {  // the maiden shines through it
           const int cx = (int)(p.x + x - s.crystal_x), cy = (int)(p.y + y - s.crystal_y);
@@ -840,8 +875,8 @@ void Renderer::UploadSprites(const Hd2dScene &s, const Mat4 &vp, int width, int 
     a.nz = d.nz = low + (p.foot_y - p.y) * slope, b.nz = c.nz = low + (p.foot_y - p.y - p.size) * slope;
     // Who goes through a door disappears in its opening: beyond a line on the wall nothing of him is left.
     float edge = 0;
-    Terrain::Way way = p.in_air ? Terrain::kNoDoor : terrain_.DoorAt(p.foot_x, p.base_y, &edge);
-    if (way == Terrain::kNoDoor && !p.in_air && p.figure >= 0 && p.figure / 32 % 8 == kHd2dOwner_Follower && std::fabs(p.foot_x - s.focus_x) < 12) {  // whoever comes after Link is in the same door
+    Terrain::Way way = p.in_air || veil[i] ? Terrain::kNoDoor : terrain_.DoorAt(p.foot_x, p.base_y, &edge);
+    if (way == Terrain::kNoDoor && !p.in_air && !veil[i] && p.figure >= 0 && p.figure / 32 % 8 == kHd2dOwner_Follower && std::fabs(p.foot_x - s.focus_x) < 12) {  // whoever comes after Link is in the same door
       const Terrain::Way his = terrain_.DoorAt(s.focus_x, s.focus_y, &edge);
       if ((his == Terrain::kNorth && p.base_y < s.focus_y) || (his == Terrain::kSouth && p.base_y > s.focus_y)) way = his;
     }
@@ -2167,7 +2202,14 @@ bool Renderer::Draw(GLuint flat_tex, int flat_w, int flat_h, GLuint target, int 
   }
   if (!s.valid) mix_ = 0, have_ground_ = have_window_ = false;
   // The menus and the story are arranged for the usual camera.
-  const float pitch = in_land_ || s.staged ? kUsualPitch : (41.0f + g_hd2d_prefs.angle) * 3.14159f / 180;
+  const bool usual = in_land_ || s.staged;
+  const float steady = usual ? kUsualPitch : (41.0f + g_hd2d_prefs.angle) * 3.14159f / 180, radian = 3.14159f / 180;
+  Hd2dLook_Run(dt);
+  const float tilted = steady + (usual ? 0 : g_hd2d_look[1] * kMostTilt), pitch = std::min(std::max(tilted, std::min(steady, kHd2dAngle_Least * radian)), std::max(steady, kHd2dAngle_Most * radian));
+  const float yaw = usual ? 0 : g_hd2d_look[0] * kMostYaw;
+  if (usual || instant_ || !have_ground_ || std::fabs(yaw - yaw_) < 0.001f) yaw_ = yaw;
+  else yaw_ += (yaw - yaw_) * (1 - std::exp(-dt / 0.09f));
+  g_turn = Turn({ 0, 1, 0 }, -yaw_);
   if (in_land_ || instant_ || !have_ground_ || std::fabs(pitch - g_pitch) < 0.002f) g_pitch = pitch;
   else g_pitch += (pitch - g_pitch) * (1 - std::exp(-dt / 0.07f));
   if (mix_ <= 0 || width < 16 || height < 16) {
@@ -2184,7 +2226,7 @@ bool Renderer::Draw(GLuint flat_tex, int flat_w, int flat_h, GLuint target, int 
   glActiveTexture(GL_TEXTURE0);
   glDisable(GL_BLEND), glDisable(GL_CULL_FACE), glDisable(GL_SCISSOR_TEST);
   // The painted leaves of some woods face the camera. They are made again once it has come to rest.
-  const bool turned = terrain_.leaves() && std::fabs(terrain_.leaf_pitch() - pitch) > 0.001f && g_pitch == pitch;
+  const bool turned = terrain_.leaves() && std::fabs(terrain_.leaf_pitch() - steady) > 0.001f && g_pitch == steady;
   if (terrain_version_ != s.map_version || turned) {
     terrain_version_ = s.map_version;
     std::vector<std::pair<int, int>> changed;
@@ -2202,7 +2244,7 @@ bool Renderer::Draw(GLuint flat_tex, int flat_w, int flat_h, GLuint target, int 
     } else {
     // Another area counts its heights from another level. Nobody shall see that.
     float before = terrain_.GroundAt(s.focus_x, s.focus_y, s.below);
-    terrain_.SetLeafPitch(pitch);
+    terrain_.SetLeafPitch(steady);
     terrain_.Build(s), terrain_.SetDoor(s.focus_x, s.focus_y, s.door);
     before = terrain_.GroundAt(s.focus_x, s.focus_y, s.below) - before;
     smooth_ground_ += before, link_h_ += before;
@@ -2326,6 +2368,23 @@ bool Renderer::Draw(GLuint flat_tex, int flat_w, int flat_h, GLuint target, int 
     seen.y0 = std::min(seen.y0, cy - north), seen.x0 = std::min(seen.x0, cx - wide_there + side * half_w), seen.x1 = std::max(seen.x1, cx + wide_there + side * half_w);
   }
   seen.y1 = cy + low + 140;
+  view_top_ = cy - std::max(520 * g_hd2d_dev_zoom, reach(up, -140)), view_bottom_ = cy + 300 * g_hd2d_dev_zoom;
+  float lit = std::max(330.0f, reach(up, 0) + 60);  // the lower the camera, the further it sees
+  if (yaw_ != 0) {  // all of it turns around Link, who stays where he is in the picture
+    const Vec3 link = { s.focus_x, (smooth_ground_ + 8) * kStretch, s.focus_y + smooth_ground_ };
+    const Hd2dRect old = seen;
+    seen = { link.x, s.focus_y, link.x, s.focus_y };
+    float top = link.z, bottom = link.z;
+    for (int k = 0; k < 4; k++) {
+      const float x = (k & 1 ? old.x1 : old.x0) - link.x;
+      const Vec3 a = g_turn * Vec3{ x, 0, (k & 2 ? old.y1 : old.y0) - s.focus_y }, b = g_turn * Vec3{ x, 0, (k & 2 ? view_bottom_ : view_top_) - link.z };
+      seen.x0 = std::min(seen.x0, link.x + a.x), seen.x1 = std::max(seen.x1, link.x + a.x), seen.y0 = std::min(seen.y0, s.focus_y + a.z), seen.y1 = std::max(seen.y1, s.focus_y + a.z);
+      top = std::min(top, link.z + b.z), bottom = std::max(bottom, link.z + b.z);
+    }
+    view_top_ = top, view_bottom_ = bottom;
+    eye = link + g_turn * (eye - link), at = link + g_turn * (at - link), lens = g_turn * lens;
+    lit *= 1 + 0.3f * std::fabs(yaw_) / kMostYaw;
+  }
   Hd2dFar_SetView(&seen);
   Mat4 view = LookAt(eye, at + lens, { 0, 1, 0 });
   Mat4 vp = Mul(Perspective(kTanHalfFov, aspect, 40, 1600 * g_hd2d_dev_zoom, side, up), view);
@@ -2357,7 +2416,7 @@ bool Renderer::Draw(GLuint flat_tex, int flat_w, int flat_h, GLuint target, int 
       vp.m[k] = x + tilt * y / aspect + to_x * w, vp.m[k + 1] = y - tilt * x * aspect + to_y * w;
     }
   }
-  Vec3 lc = at + Vec3{ 0, 0, -50 };
+  Vec3 lc = at + g_turn * Vec3{ 0, 0, -50 };
   day_ = s.indoors || s.nowhere ? DayLight{ { 1, 1, 1 }, 1, { kSunDir.x, kSunDir.y, kSunDir.z }, 1, 0 } : ClockRun(dt, s.story_night);
   if (s.indoors) ClockRun(dt, s.story_night);
   if (Hd2d_Shows(kHd2dFx_Mood) && s.mood >= kHd2dMood_Palace && s.mood <= kHd2dMood_PalaceLast) {
@@ -2371,12 +2430,9 @@ bool Renderer::Draw(GLuint flat_tex, int flat_w, int flat_h, GLuint target, int 
   if (drama.flash > 0) for (float &c : day_.tint) c *= 1 + 3 * drama.flash * drama.flash;
   Spell(s, time, std::min(dt, 0.05f));
   const Vec3 sun = Normalize({ day_.from[0], day_.from[1], day_.from[2] });
-  const float lit = std::max(330.0f, reach(up, 0) + 60);  // the lower the camera, the further it sees
   Mat4 light = Mul(Ortho(lit, lit, 10, 1100), LookAt(lc + sun * 550, lc, { 0, 0, -1 }));
   Vec3 fwd = Normalize(at + lens - eye);
   float link_z = Dot(Vec3{ s.focus_x, (ground + 8) * kStretch, s.focus_y + ground } - eye, fwd);
-
-  view_top_ = cy - std::max(520 * g_hd2d_dev_zoom, reach(up, -140)), view_bottom_ = cy + 300 * g_hd2d_dev_zoom;
 
   uint32_t gc = Rgba(s.cgram[0]);
   Vec3 grass = { (gc & 255) / 255.0f, (gc >> 8 & 255) / 255.0f, (gc >> 16 & 255) / 255.0f };

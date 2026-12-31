@@ -64,6 +64,7 @@ typedef struct Config {
   uint8 audio_channels;
   uint16 audio_samples;
   bool autosave;
+  bool swap_face_buttons;  // the pad reports A as B and X as Y
   uint8 extended_aspect_ratio;
   bool extend_y;
   bool no_sprite_limits;

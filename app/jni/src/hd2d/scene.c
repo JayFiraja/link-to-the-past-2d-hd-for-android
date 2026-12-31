@@ -1238,6 +1238,21 @@ static bool AnyShade(void) {
   return false;
 }
 
+// Whether the room covers a sprite of this priority at a place of the 2D picture.
+static bool RoomCovers(const Ppu *ppu, int x, int line, int priority) {
+  for (int k = 0; k < 2; k++) {
+    const BgLayer *bg = &ppu->bgLayer[k];
+    if (!(ppu->screenEnabled[0] & 1 << k)) continue;
+    const int mx = x + bg->hScroll, my = line + bg->vScroll;
+    const int map = bg->tilemapAdr + (my >> 3 & 31) * 32 + (mx >> 3 & 31) + (mx & 256 && bg->tilemapWider ? 0x400 : 0) + (my & 256 && bg->tilemapHigher ? bg->tilemapWider ? 0x800 : 0x400 : 0);
+    const uint16 word = ppu->vram[map & 0x7fff];
+    if (priority > (word & 0x2000 ? 2 : 1)) continue;
+    const uint16 *a = &ppu->vram[(bg->tileAdr + (word & 0x3ff) * 16 + (word & 0x8000 ? 7 - (my & 7) : my & 7)) & 0x7fff];
+    if ((a[0] | a[8] | a[0] >> 8 | a[8] >> 8) >> (word & 0x4000 ? mx & 7 : 7 - (mx & 7)) & 1) return true;
+  }
+  return false;
+}
+
 static void CaptureSprites(Hd2dScene *s, int only, int without) {
   for (int k = 0; k < 16; k++)
     if (only >= 0 ? k == only : !(without >> k & 1)) SpriteLight(s, k, only < 0);
@@ -1488,6 +1503,9 @@ static void CaptureSprites(Hd2dScene *s, int only, int without) {
       }
       p->stone = stone;
       p->hidden = 0;
+      memset(p->veil, 0, sizeof(p->veil));
+      if (player_is_indoors && (ow.kind == kHd2dOwner_Link || ow.kind == kHd2dOwner_Follower))
+        for (int j = 0; j < size * size; j++) p->veil[j / size] |= RoomCovers(ppu, x + j % size, y + 1 + j / size, o->flags >> 4 & 3) << j % size;
       if (legs >= 0)  // the crab itself, below its stone
         p->hidden = size - legs - 2, p->base_y -= 3, p->y -= 3;
       if (stone >= 0 && ow.kind != kHd2dOwner_None) {

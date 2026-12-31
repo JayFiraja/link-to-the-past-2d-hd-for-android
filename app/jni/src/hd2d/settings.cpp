@@ -257,6 +257,9 @@ extern "C" void Hd2dSettings_Load(void) {
       if (!strcmp(name, "tube_fine")) p.tube_fine = v != 0;
       if (!strcmp(name, "game_language")) p.game_language = v;
       if (!strcmp(name, "grey")) p.grey = v != 0;
+      if (!strcmp(name, "keep_look")) p.keep_look = v != 0;
+      if (!strcmp(name, "look_x")) p.look[0] = std::min(std::max(v, -100), 100);
+      if (!strcmp(name, "look_y")) p.look[1] = std::min(std::max(v, -100), 100);
       if (!strcmp(name, "angle")) p.angle = std::min(std::max(v, (int)kHd2dAngle_Least), (int)kHd2dAngle_Most) - kHd2dAngle_Usual;
       int tune;
       if (sscanf(name, "tune%d", &tune) == 1 && tune >= 0 && tune < 5) p.tune[tune] = std::min(std::max(v, -10), 10);
@@ -270,6 +273,7 @@ extern "C" void Hd2dSettings_Load(void) {
     }
     fclose(f);
   }
+  for (int i = 0; i < 2; i++) g_hd2d_look[i] = p.keep_look ? p.look[i] / 100.0f : 0;
   Hd2d_NoNotice();
   ApplyItems();
   if (!g_config.enable_msu && p.own_music) g_config.enable_msu = MusicFiles();
@@ -286,6 +290,7 @@ extern "C" void Hd2dSettings_Save(void) {
   fprintf(f, "camera %d\nsoft %d\nrumble %d\nplaces %d\nmusic %d\nitems %d\nfullscreen %d\ngerman %d\nvolume %d\nsharp %d\n", p.camera, p.soft, p.rumble, p.place_sound, p.own_music, p.item_switch, p.fullscreen, p.german, p.volume, p.sharp);
   fprintf(f, "refine %d\ntv %d\nscan %d\ngrey %d\ntube %d\ntube_old %d\ntube_fine %d\n", p.refine, p.tv, p.scan, p.grey, p.tube, p.tube_old, p.tube_fine);
   fprintf(f, "angle %d\n", kHd2dAngle_Usual + p.angle);
+  fprintf(f, "keep_look %d\nlook_x %d\nlook_y %d\n", p.keep_look, p.look[0], p.look[1]);
   for (int i = 0; i < kHd2dFx_Count; i++) if (p.effects_off >> i & 1) fprintf(f, "%s 0\n", kEffectKeys[i]);
   if (p.game_language >= 0) fprintf(f, "game_language %d\n", p.game_language);
   for (int i = 0; i < 5; i++) fprintf(f, "tune%d %d\n", i, p.tune[i]);
@@ -296,6 +301,33 @@ extern "C" void Hd2dSettings_Save(void) {
 static bool Shows3D() {
   return (g_config.output_method == kOutputMethod_OpenGL || g_config.output_method == kOutputMethod_OpenGL_ES) && Hd2d_IsOn(0);
 }
+
+extern "C" {
+float g_hd2d_look[2];
+static float g_stick[2];
+
+void Hd2dSettings_SetKeepLook(bool on) {
+  g_hd2d_prefs.keep_look = on, g_hd2d_prefs.look[0] = g_hd2d_prefs.look[1] = 0;
+  Hd2dSettings_Save();
+}
+
+void Hd2dLook_Stick(float x, float y) {
+  const float far = std::sqrt(x * x + y * y), kDead = 0.2f, by = far <= kDead ? 0 : std::min((far - kDead) / (0.95f - kDead), 1.0f) / far;
+  g_stick[0] = x * by, g_stick[1] = y * by;
+}
+
+void Hd2dLook_Run(float dt) {
+  Hd2dPrefs &p = g_hd2d_prefs;
+  const bool moves = g_stick[0] != 0 || g_stick[1] != 0;
+  static bool moved;
+  for (int i = 0; i < 2; i++) g_hd2d_look[i] = p.keep_look ? std::min(std::max(g_hd2d_look[i] + g_stick[i] * std::min(dt, 0.1f) * 1.5f, -1.0f), 1.0f) : g_stick[i];
+  if (p.keep_look && moved && !moves) {
+    for (int i = 0; i < 2; i++) p.look[i] = (int)std::lround(g_hd2d_look[i] * 100);
+    Hd2dSettings_Save();
+  }
+  moved = moves;
+}
+}  // extern "C"
 
 extern "C" void Hd2dSettings_SetCrt(bool on) {
   static int last = 1;  // the shape chosen in the menu comes back

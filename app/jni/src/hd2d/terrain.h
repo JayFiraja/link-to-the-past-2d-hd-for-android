@@ -137,7 +137,9 @@ public:
   const std::vector<Foot> &feet() const { return feet_; }  // of the falling water: place on the map (x, z) and height (y), for each cell of its width
   // How far to the front someone on a ladder must be drawn: ahead of its rungs, also of those
   // below that stand out over its foot. Elsewhere just the place of the ground.
+  static constexpr float kInDoor = 48;  // so much closer to the camera is who stands in the door of a room, or its wall would hide him
   float LadderFront(float wx, float wy) const;
+  bool InWall(float wx, float wy) const;  // who stands there is in a door or on stairs that lead north or south through the wall of a room, or already behind it
   // Inside of a door in a northern wall: where the wall stands. Its lintel hides who has walked in.
   bool indoors() const { return room_; }
   enum { kBurns, kDoorLight, kWindowLight, kLampLight };
