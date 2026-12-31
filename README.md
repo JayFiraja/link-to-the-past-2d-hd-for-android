@@ -5,7 +5,7 @@
 > - **CRT TOP SCREEN** on the lower display now works in the 3D view, where it had no effect. It switches the same filter as **L3 > Picture Filters > Tube (CRT)**.
 > - `./gradlew -PdevBuild :app:assembleDebug` builds "Zelda 2D-HD Dev" (`com.ooc.zelda3hd2d.dev`), which installs beside the public app.
 >
-> **Status:** work in progress. These changes build, but have not been verified on a Retroid Pocket Duo yet. The hardware results below are the upstream author's, from an AYN Thor Pro.
+> **Status:** work in progress. The CRT toggle was tested on a physical Retroid Pocket Duo in the 3D view: on, off and after a restart. Longer play sessions and performance have not been tested there. The hardware results below are the upstream author's, from an AYN Thor Pro.
 
 **Dual-screen Android handhelds · AYN Thor Pro · Native ARM64 / OpenGL ES 3.2**
 
