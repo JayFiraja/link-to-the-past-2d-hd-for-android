@@ -128,9 +128,11 @@ uniform sampler2D uCover; uniform vec2 uCoverAt; uniform float uCoverMix, uCover
 
 vec2 uvX, uvY; vec3 lightX, lightY, worldX, worldY;  // taken before anything is discarded: afterwards they are wrong at the edges of holes
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+// The four corners of a cell have to agree with its neighbours. Compilers round hash() in their own way at each of them.
+float corner(vec2 i) { uvec2 q = uvec2(ivec2(i)) * uvec2(1597334673u, 3812015801u); return float(((q.x ^ q.y) * 1597334673u) >> 8u) / 16777216.0; }
 float noise(vec2 p) {
   vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1,0)), f.x), mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), f.x), f.y);
+  return mix(mix(corner(i), corner(i + vec2(1,0)), f.x), mix(corner(i + vec2(0,1)), corner(i + vec2(1,1)), f.x), f.y);
 }
 // Without filters every screen pixel shows exactly one texel, nothing is mixed.
 // With filters texel edges are softened over one screen pixel.
@@ -602,9 +604,11 @@ in vec2 uv; out vec4 o;
 uniform sampler2D uAux; uniform mat4 uBack; uniform vec3 uEye, uFwd; uniform float uBase, uTime, uThick;
 )" HD2D_KEYS_GLSL R"(
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+// The four corners of a cell have to agree with its neighbours. Compilers round hash() in their own way at each of them.
+float corner(vec2 i) { uvec2 q = uvec2(ivec2(i)) * uvec2(1597334673u, 3812015801u); return float(((q.x ^ q.y) * 1597334673u) >> 8u) / 16777216.0; }
 float noise(vec2 p) {
   vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1,0)), f.x), mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), f.x), f.y);
+  return mix(mix(corner(i), corner(i + vec2(1,0)), f.x), mix(corner(i + vec2(0,1)), corner(i + vec2(1,1)), f.x), f.y);
 }
 void main() {
   vec4 b = uBack * vec4(uv * 2.0 - 1.0, 1, 1);
@@ -638,9 +642,11 @@ static const char kMirrorFs[] = R"(#version 330 core
 out vec4 o;
 uniform vec2 uSize; uniform float uPx; uniform sampler2D uTex, uAux; uniform mat4 uBack, uViewProj; uniform vec3 uEye, uFwd; uniform float uTime;
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+// The four corners of a cell have to agree with its neighbours. Compilers round hash() in their own way at each of them.
+float corner(vec2 i) { uvec2 q = uvec2(ivec2(i)) * uvec2(1597334673u, 3812015801u); return float(((q.x ^ q.y) * 1597334673u) >> 8u) / 16777216.0; }
 float noise(vec2 p) {
   vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1,0)), f.x), mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), f.x), f.y);
+  return mix(mix(corner(i), corner(i + vec2(1,0)), f.x), mix(corner(i + vec2(0,1)), corner(i + vec2(1,1)), f.x), f.y);
 }
 vec3 seen(vec3 p) { vec4 c = uViewProj * vec4(p, 1); return vec3(c.xy / c.w * 0.5 + 0.5, c.w); }
 void main() {

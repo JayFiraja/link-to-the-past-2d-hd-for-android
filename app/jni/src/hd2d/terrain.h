@@ -122,6 +122,8 @@ public:
   bool SandAt(float wx, float wy) const;        // the sand of the desert, where one leaves footprints
   int DepthAt(float wx, float wy) const;        // around Death Mountain: 1 the sky, 2 the chasm, 0 the mountain itself
   float DepthEdge(float wx, float wy) const;    // 1 far inside of them, 0 on the mountain
+  bool InDoor(float x, float y) const { return x > door_[0] && x < door_[2] && y > door_[1] && y < door_[3]; }
+  void SetDoor(float x, float y, int side);  // who stands in it is level with the ground outside, not with the roof. side: 1 south, -1 north, 0 none
   float GroundAt(float wx, float wy, bool below = false) const;  // below: of the lower floor, if there is one under a bridge
   bool UnderBridge(float wx, float wy) const;  // the lower floor goes on there below the upper one
   bool WaterAt(float wx, float wy) const;
@@ -364,6 +366,7 @@ private:
   std::vector<uint8_t> raised_;   // cell is part of a placed object
   std::vector<int> face_row_, face_count_;  // where the front wall below a cell is
   std::vector<int> fill_;         // cell whose texture is shown on the ground below an object
+  float door_[4] = {}, door_level_ = 0;  // left, top, right, bottom of the doorway, empty without one
   std::vector<int> row_start_[kLayers];  // first vertex of each map row, plus the end
   // Objects with a shape of their own. The value stands at one cell of the object, kStonePart in the rest of it.
   enum Shape : uint8_t { kNoShape, kSmallStoneShape = 2, kBushShape = 3, kBigStoneShape = 4, kPost, kPeg, kPostWithRail, kSkull, kRail, kPot, kTable, kVane, kVaneWithBird, kLittleTree, kDarkLittleTree, kRockPile, kTrough, kGate, kStatue, kBall, kTurret, kPlinth, kHedge, kTopiary, kCactus, kSkeleton, kStoneHead, kTablet, kStonePile, kSign, kMooring, kModel, kTower, kRoot, kStonePart = 0xff };

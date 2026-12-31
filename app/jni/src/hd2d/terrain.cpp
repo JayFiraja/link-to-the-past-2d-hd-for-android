@@ -5327,6 +5327,7 @@ bool Terrain::Clear(const Hd2dScene &s, std::vector<std::pair<int, int>> *change
 }
 
 void Terrain::Build(const Hd2dScene &s) {
+  door_[2] = door_[0];
   w_ = s.w, h_ = s.h, x0_ = s.x0, y0_ = s.y0, dark_ = s.dark_world != 0, falls_ = s.falls;
   feet_.clear();
   const int n = w_ * h_;
@@ -5499,8 +5500,26 @@ bool Terrain::UnderBridge(float wx, float wy) const {
   return room_ && x >= 0 && y >= 0 && x < w_ && y < h_ && room_under_[I(x, y)] != kNoFloor;
 }
 
+void Terrain::SetDoor(float x, float y, int side) {
+  const float kDeep = 64, kStep = 2, kSteep = 0.75f * kStep;  // a wall falls by one for each pixel of its drawing, stairs by less
+  if (InDoor(x, y)) return;  // until he is out of it
+  door_[2] = door_[0];
+  float foot = 0, high = GroundAt(x, y), roof;
+  if (!side || room_ || TopAt(x, y, &roof)) return;  // the ground below a roof is right already
+  for (float d = kStep; d <= kDeep; d += kStep) {
+    const float next = GroundAt(x, y + side * d);
+    if (high - next > kSteep) foot = d;
+    else if (foot > 0) break;
+    high = next;
+  }
+  if (foot == 0) return;
+  door_level_ = high;
+  door_[0] = x - 12, door_[2] = x + 12, door_[1] = y - (side > 0 ? kDeep : foot + kStep), door_[3] = y + (side > 0 ? foot + kStep : kDeep);
+}
+
 float Terrain::GroundAt(float wx, float wy, bool below) const {
   if (ground_.empty()) return 0;
+  if (InDoor(wx, wy)) return door_level_;
   float fx = std::min(std::max((wx - x0_) / kCell, 0.0f), w_ - 0.001f);
   float fy = std::min(std::max((wy - y0_) / kCell, 0.0f), h_ - 0.001f);
   int x = (int)fx, y = (int)fy;

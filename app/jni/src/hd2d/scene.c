@@ -2054,6 +2054,8 @@ static const Hd2dScene *Capture(void) {
   s.shake_x = (int16)bg1_x_offset, s.shake_y = (int16)bg1_y_offset;
   s.view_x = (int16)BG2HOFS_copy2 + 128, s.view_y = (int16)BG2VOFS_copy2 + 112;
   s.in_pipe = s.indoors && link_visibility_status == 12 && s.rooms[0].num_mouths;
+  const bool leaves = main_module_index == 16 || (main_module_index == 9 && submodule_index >= 9 && submodule_index <= 11);
+  s.door = s.indoors || !(leaves || main_module_index == 15) ? 0 : (link_direction_facing == 2) == leaves ? 1 : -1;
   s.in_mouth = s.deep_in = false, s.caped = g_cape_first >= 0 && link_cape_mode;
   for (int m = 0; s.indoors && m < s.rooms[0].num_mouths; m++) {
     const Hd2dRoom *r = &s.rooms[0];

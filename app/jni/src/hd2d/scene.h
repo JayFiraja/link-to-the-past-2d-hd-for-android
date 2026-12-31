@@ -220,6 +220,7 @@ typedef struct Hd2dScene {
   float focus_x, focus_y;     // Link's feet
   bool below;                 // he walks on the lower floor of a room, below its bridges
   bool in_mouth;              // he climbs into a pipe or out of it,
+  int8_t door;                // he walks through a door of the overworld that opens to the south (1) or north (-1), its house hides him
   bool caped;                 // he wears the magic cape
   bool deep_in;               // so far that nothing of him shows any more
   bool in_pipe;               // he is on his way through a pipe, nobody sees him

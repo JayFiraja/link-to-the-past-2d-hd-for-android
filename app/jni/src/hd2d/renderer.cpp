@@ -504,15 +504,17 @@ private:
   std::vector<GLsizei> link_count_;
 #ifdef __ANDROID__
   GlesVisibilityCounter seen_;
+  float link_box_[4] = {};         // where he is on the screen, -1 to 1
 #else
   GLuint seen_[2] = {};            // queries: his pixels, and the hidden ones
 #endif
   bool asked_ = false, hidden_ = false;
-  bool in_mouth_ = false;          // Link climbs into a pipe
+  bool in_mouth_ = false;          // Link climbs into a pipe or walks through a door
   float reveal_ = 0;               // how far it is open
 #ifdef __ANDROID__
   Vec3 front_window_{};           // same center/radius as uWindow, in scene pixels
   Mat4 front_vp_{}, shadow_vp_{};
+  const float *shadow_reach_ = nullptr;  // place and reach of the light whose shadows are drawn, null: the sun
   float front_ground_ = 0;
   // Preserve triangle order. Each fixed-size chunk conservatively encloses
   // all possible wind, grass, flame and card deformation in kSceneVs.
@@ -525,6 +527,11 @@ private:
   void UpdateFrontBounds(int first, int end);
   bool FrontChunkOutside(const FrontBounds &b, float x0, float y0, float x1, float y1) const;
   static bool ChunkOutside(const FrontBounds &b, const Mat4 &vp, float x0, float y0, float x1, float y1);
+  static bool ChunkBeyond(const FrontBounds &b, const float *light);
+  // Runs of vertices for each value of uSouth. A room is drawn many times, each time only one of them shows.
+  struct Run { int first, end; };
+  std::vector<Run> pass_runs_[5];
+  void UpdatePassRuns();
   void DrawVisibleMapRanges(const GLint *first, const GLsizei *count, GLsizei n, const Mat4 &vp, bool shadow, std::vector<int8_t> &visible);
 #endif
   float view_top_ = 0, view_bottom_ = 0;
@@ -822,7 +829,7 @@ void Renderer::UploadSprites(const Hd2dScene &s, const Mat4 &vp, int width, int 
       for (int up = 0; up <= 64; up += 4)
         for (int side = -8; side <= 8; side += 8) front = std::max(front, std::min(p.foot_y - up + terrain_.GroundAt(p.foot_x + side, p.foot_y - up) + 3, at + 40));
     }
-    const float cz = z + front - near[i];
+    const float cz = z + front - near[i] + (terrain_.InDoor(p.foot_x, p.base_y) ? 16 : 0);  // the opening of a door is only painted, he shows a little before it
     auto depth = [&](float y, float back) {
       const float cy = (front - y) * kStretch, bz = cz - back;
       return (vp.m[2] * wx + vp.m[6] * cy + vp.m[10] * bz + vp.m[14]) / (vp.m[3] * wx + vp.m[7] * cy + vp.m[11] * bz + vp.m[15]);
@@ -979,6 +986,16 @@ void Renderer::UploadSprites(const Hd2dScene &s, const Mat4 &vp, int width, int 
   v.insert(v.end(), cloak.begin(), cloak.end()), cloak_count_ = (int)cloak.size();
   glBufferData(GL_ARRAY_BUFFER, v.size() * sizeof(Vertex), v.data(), GL_STREAM_DRAW);
   spr_count_ = (int)v.size(), ghosts_ = ghost_count;
+#ifdef __ANDROID__
+  float box[4] = { 1, 1, -1, -1 };
+  for (size_t i = 0; i < link_first_.size(); i++)
+    for (int k = link_first_[i]; k < link_first_[i] + link_count_[i]; k++) {
+      const Vertex &q = v[k];
+      if (!(q.material > 1.5f && q.material < 2.1f)) { box[0] = box[1] = -1, box[2] = box[3] = 1; continue; }
+      box[0] = std::min(box[0], q.nx), box[1] = std::min(box[1], q.ny), box[2] = std::max(box[2], q.nx), box[3] = std::max(box[3], q.ny);
+    }
+  memcpy(link_box_, box, sizeof(box));
+#endif
 }
 
 void Renderer::UploadHud(const Hd2dScene &s) {
@@ -1395,9 +1412,12 @@ void Renderer::DrawKeyShadows() {
     glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, key_tex_, 0, i), glClear(GL_DEPTH_BUFFER_BIT);
     shadow_sh_->Set("uLight", key_mat_[i]);
 #ifdef __ANDROID__
-    shadow_vp_ = key_mat_[i];
+    shadow_vp_ = key_mat_[i], shadow_reach_ = key_at_[i];
 #endif
     DrawGeometry(*shadow_sh_);
+#ifdef __ANDROID__
+    shadow_reach_ = nullptr;
+#endif
   }
 }
 
@@ -1564,12 +1584,23 @@ void Renderer::DrawGeometry(const Shader &sh) {
   }
   // The southern walls of a room stand between us and the floor behind them. They come last and
   // leave out every pixel where a figure can be seen. Things show through them.
+  auto draw_pass = [&](int pass) {
+#ifdef __ANDROID__
+    for (int i = 0; i < 2; i++)
+      for (const Run &r : pass_runs_[pass]) {
+        const int from = std::max(r.first, (int)first[i]), to = std::min(r.end, (int)(first[i] + count[i]));
+        if (from < to) glDrawArrays(GL_TRIANGLES, from, to - from);
+      }
+#else
+    DrawRanges(GL_TRIANGLES, first, count, 2);
+#endif
+  };
   // In the stencil: 0 nothing but the pattern far below, 2 the room, 3 a figure, 6 a thing.
   glEnable(GL_STENCIL_TEST), glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
   glStencilFunc(GL_ALWAYS, 0, 3), sh.Set("uSouth", 3.0f);
-  DrawRanges(GL_TRIANGLES, first, count, 2);
+  draw_pass(3);
   glStencilFunc(GL_ALWAYS, 2, 3), sh.Set("uSouth", 0.0f), sh.Set("uFront", reveal_ > 0 ? 1.0f : 0.0f);
-  DrawRanges(GL_TRIANGLES, first, count, 2);
+  draw_pass(0);
   glStencilFunc(GL_ALWAYS, 6, 7);
   glDrawArrays(GL_TRIANGLES, first[2], count[2]);
   glStencilFunc(GL_ALWAYS, 3, 7);
@@ -1580,27 +1611,27 @@ void Renderer::DrawGeometry(const Shader &sh) {
   // Around Link they are nearly gone.
   sh.Set("uSouth", 1.0f), sh.Set("uGlass", 1.0f), sh.Set("uWallTop", terrain_.wall_top()), glStencilFunc(GL_EQUAL, 2, 5);
   glEnablei(GL_BLEND, 0), glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-  glBindVertexArray(map_vao_), DrawRanges(GL_TRIANGLES, first, count, 2);
+  glBindVertexArray(map_vao_), draw_pass(1);
   sh.Set("uGlass", 0.6f), glStencilFunc(GL_EQUAL, 6, 5);
-  DrawRanges(GL_TRIANGLES, first, count, 2);
+  draw_pass(1);
   // Last the pattern around the room: over them, but one can see through it.
   glStencilFunc(GL_EQUAL, 0, 5), glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
   sh.Set("uSouth", 2.0f), sh.Set("uGlass", 1.0f);
   glEnable(GL_BLEND), glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA), glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
-  DrawRanges(GL_TRIANGLES, first, count, 2);
+  draw_pass(2);
   sh.Set("uGlass", 0.65f), glStencilFunc(GL_EQUAL, 1, 1);
-  DrawRanges(GL_TRIANGLES, first, count, 2);
+  draw_pass(2);
   glStencilFunc(GL_EQUAL, 4, 4);
-  DrawRanges(GL_TRIANGLES, first, count, 2);
+  draw_pass(2);
   // Right behind a southern edge: closed where nothing is below.
   sh.Set("uSouth", 4.0f), sh.Set("uGlass", 1.0f), glStencilFunc(GL_EQUAL, 0, 3);
-  DrawRanges(GL_TRIANGLES, first, count, 2);
+  draw_pass(4);
   sh.Set("uGlass", 0.8f), glStencilFunc(GL_EQUAL, 2, 7);
-  DrawRanges(GL_TRIANGLES, first, count, 2);
+  draw_pass(4);
   sh.Set("uGlass", 0.4f), glStencilFunc(GL_EQUAL, 6, 7);
-  DrawRanges(GL_TRIANGLES, first, count, 2);
+  draw_pass(4);
   sh.Set("uGlass", 0.25f), glStencilFunc(GL_EQUAL, 3, 3);
-  DrawRanges(GL_TRIANGLES, first, count, 2);
+  draw_pass(4);
   glDisable(GL_BLEND), glColorMaski(1, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
   sh.Set("uSouth", 0.0f), glDisable(GL_STENCIL_TEST);
 }
@@ -1674,6 +1705,34 @@ bool Renderer::ChunkOutside(const FrontBounds &b, const Mat4 &vp, float x0, floa
          outside(1, y0, 1) || outside(1, y1, -1);
 }
 
+// Nothing further away than a light reaches gets light from it, or stands between it and what does.
+bool Renderer::ChunkBeyond(const FrontBounds &b, const float *light) {
+  if (!b.safe) return false;
+  const float at[3] = { light[0], light[1] * kStretch, light[2] }, reach = light[3] + 16;
+  float far = 0;
+  for (int k = 0; k < 3; k++) {
+    const float d = std::max(std::max(b.lo[k] - at[k], at[k] - b.hi[k]), 0.0f) / (k == 1 ? kStretch : 1);
+    far += d * d;
+  }
+  return far > reach * reach;
+}
+
+// The same choice as in kSceneVs. Short pieces of other passes in between stay in a run, the shader leaves them out.
+void Renderer::UpdatePassRuns() {
+  const int kGap = 192;
+  for (auto &runs : pass_runs_) runs.clear();
+  if (!terrain_.indoors()) return;
+  const auto &v = terrain_.vertices();
+  for (int i = 0; i + 3 <= (int)v.size(); i += 3)
+    for (int k = 0; k < 3; k++) {
+      const float m = v[i + k].material;
+      const int pass = m > 0.01f && m < 0.03f ? 1 : m > 0.14f && m < 0.16f ? (v[i + k].nx > 0.5f ? 4 : 2) : m > 0.24f && m < 0.26f ? 3 : 0;
+      auto &runs = pass_runs_[pass];
+      if (!runs.empty() && i <= runs.back().end + kGap) runs.back().end = i + 3;
+      else runs.push_back({ i, i + 3 });
+    }
+}
+
 void Renderer::DrawVisibleMapRanges(const GLint *first, const GLsizei *count, GLsizei n, const Mat4 &vp, bool shadow, std::vector<int8_t> &visible) {
   // A generous 2% guard around the full viewport, independent of resolution.
   // The shadow projection is its own light camera, never the scene camera.
@@ -1694,6 +1753,7 @@ void Renderer::DrawVisibleMapRanges(const GLint *first, const GLsizei *count, GL
         if (cached < 0) {
           const FrontBounds &b = front_bounds_[block];
           cached = (!b.safe || (shadow && !b.shadow_safe) || !ChunkOutside(b, vp, -1.02f, -1.02f, 1.02f, 1.02f)) ? 1 : 0;
+          if (shadow && shadow_reach_ && ChunkBeyond(b, shadow_reach_)) cached = 0;
         }
         keep = cached != 0;
       }
@@ -1823,6 +1883,9 @@ void Renderer::LookForLink(const Shader &sh) {
   if (asked_) return;
   if (link_first_.empty()) { hidden_ = false; return; }
 #ifdef __ANDROID__
+  const auto pixel = [](float at,int size,int more) { return std::min(std::max((int)std::floor((at*0.5f+0.5f)*size)+more,0),size); };
+  const int left=pixel(link_box_[0],scene_w_,-2),low=pixel(link_box_[1],scene_h_,-2),right=pixel(link_box_[2],scene_w_,3),high=pixel(link_box_[3],scene_h_,3);
+  if (right<=left || high<=low) { hidden_=false; return; }
   // Half-float stores every integer up to 2048 exactly. The original
   // scene FBO is single-sampled; each triangle covers at most one fragment
   // at any pixel. Reject an overflow rather than silently changing the ratio.
@@ -1837,7 +1900,7 @@ void Renderer::LookForLink(const Shader &sh) {
   glGetIntegeri_v(GL_BLEND_EQUATION_RGB,0,&eqRgb);glGetIntegeri_v(GL_BLEND_EQUATION_ALPHA,0,&eqAlpha);
   glDisable(GL_STENCIL_TEST);glDepthMask(GL_FALSE);glColorMaski(0,GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
   glEnablei(GL_BLEND,0);glBlendEquationi(0,GL_FUNC_ADD);glBlendFunci(0,GL_ONE,GL_ONE);
-  seen_.Prepare(scene_depth_,scene_w_,scene_h_);
+  seen_.Prepare(scene_depth_,scene_w_,scene_h_,left,low,right-left,high-low);
   for (unsigned k=0;k<2;k++) {
     seen_.BeginPass();
     sh.Use();sh.Set("uVisibilityCount",1);sh.Set("uNudge",0.0012f);
@@ -2133,22 +2196,26 @@ bool Renderer::Draw(GLuint flat_tex, int flat_w, int flat_h, GLuint target, int 
         UpdateFrontBounds(c.first, c.second);
 #endif
       }
+#ifdef __ANDROID__
+      UpdatePassRuns();
+#endif
     } else {
     // Another area counts its heights from another level. Nobody shall see that.
     float before = terrain_.GroundAt(s.focus_x, s.focus_y, s.below);
     terrain_.SetLeafPitch(pitch);
-    terrain_.Build(s);
+    terrain_.Build(s), terrain_.SetDoor(s.focus_x, s.focus_y, s.door);
     before = terrain_.GroundAt(s.focus_x, s.focus_y, s.below) - before;
     smooth_ground_ += before, link_h_ += before;
     const auto &v = terrain_.vertices();
     glBindBuffer(GL_ARRAY_BUFFER, map_vbo_);
     glBufferData(GL_ARRAY_BUFFER, v.size() * sizeof(Vertex), v.data(), GL_DYNAMIC_DRAW);
 #ifdef __ANDROID__
-    UpdateFrontBounds(0, (int)v.size());
+    UpdateFrontBounds(0, (int)v.size()), UpdatePassRuns();
 #endif
     }
   }
-  in_mouth_ = s.in_mouth, warp_ = s.warp, nowhere_ = s.nowhere;
+  terrain_.SetDoor(s.focus_x, s.focus_y, s.door);
+  in_mouth_ = s.in_mouth || s.door, warp_ = s.warp, nowhere_ = s.nowhere;
   map_.Update(s, terrain_.spare(), terrain_.painted());  // after the terrain, which knows the spare cells
   map_.Flow(s, time);
   UploadHud(s);

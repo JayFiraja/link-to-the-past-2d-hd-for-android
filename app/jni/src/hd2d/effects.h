@@ -12,11 +12,13 @@ void main() { world = aPos; uv = aUv; color = aColor; gl_Position = uViewProj * 
 // that spot / 100, negative where it has to fade out before the ground. 2: that spot, uv is the place from its middle.
 static const char kSheetFs[] = R"(#version 330 core
 in vec3 world; in vec2 uv; in vec4 color; layout(location=0) out vec4 o;
-uniform vec3 uTint = vec3(1); uniform float uTime, uKind, uStrength, uStorm; uniform vec3 uLink; uniform vec4 uRect;
+uniform vec3 uTint = vec3(1); uniform float uTime, uKind, uStrength, uStorm, uDark; uniform vec3 uLink; uniform vec4 uRect;
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+// The four corners of a cell have to agree with its neighbours. Compilers round hash() in their own way at each of them.
+float corner(vec2 i) { uvec2 q = uvec2(ivec2(i)) * uvec2(1597334673u, 3812015801u); return float(((q.x ^ q.y) * 1597334673u) >> 8u) / 16777216.0; }
 float noise(vec2 p) {
   vec2 i = floor(p), f = fract(p); f = f * f * (3 - 2 * f);
-  return mix(mix(hash(i), hash(i + vec2(1,0)), f.x), mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), f.x), f.y);
+  return mix(mix(corner(i), corner(i + vec2(1,0)), f.x), mix(corner(i + vec2(0,1)), corner(i + vec2(1,1)), f.x), f.y);
 }
 void paint() {
   float a;
@@ -35,6 +37,7 @@ void paint() {
     vec2 in_rect = min(q - uRect.xy, uRect.zw - q);
     a *= clamp(min(in_rect.x, in_rect.y) / 40.0, 0.0, 1.0);
     a *= 0.25 + 0.75 * smoothstep(22.0, 80.0, distance(world.xz, uLink.xz));  // Link and what is close to him stay clear
+    if (uDark > 0.5) a *= clamp((110.0 - distance(world.xz, uLink.xz)) / 60.0, 0.0, 1.0);  // nobody sees it beyond the light of the lamp
     a = floor(a * 5.0 + 0.5) / 5.0;
   } else if (uKind > 3.5) {  // 4: mist that lies low over the swamp. color: how much of it, layer
     vec2 q = floor(uv), wind = vec2(uTime * 4.0, uTime * 0.9);
@@ -151,7 +154,7 @@ public:
     const bool hazy = Hd2d_Shows(kHd2dFx_Fog), weather = Hd2d_Shows(kHd2dFx_Weather), animals = Hd2d_Shows(kHd2dFx_Animals), drift = Hd2d_Shows(kHd2dFx_Drift), details = Hd2d_Shows(kHd2dFx_Details);
 
     glEnable(GL_BLEND), glDepthMask(GL_FALSE), glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
-    sheet_->Use(), sheet_->Set("uViewProj", vp), sheet_->Set("uTime", time), sheet_->Set("uRect", rect_), sheet_->Set("uLink", link_), sheet_->Set("uTint", tint_);
+    sheet_->Use(), sheet_->Set("uViewProj", vp), sheet_->Set("uTime", time), sheet_->Set("uRect", rect_), sheet_->Set("uLink", link_), sheet_->Set("uTint", tint_), sheet_->Set("uDark", dark_ ? 1.0f : 0.0f);
     if (fog && hazy) {
       const float ground = grove_ ? 0 : at.y / kStretch;
       const int layers = grove_ ? 2 : 3;

@@ -117,7 +117,8 @@ bool FloatTargetsTest(){
   glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteProgram(program);glDeleteVertexArrays(1,&vao);glDeleteFramebuffers(2,fbo);glDeleteTextures(3,tex);
   return good;
 }
-bool CountTest(){
+// part: count only three by two pixels in the middle
+bool CountTest(bool part){
  constexpr int w=7,h=5;GLuint fbo,color,depth,vao;
  glGenFramebuffers(1,&fbo);glGenTextures(1,&color);glGenTextures(1,&depth);glGenVertexArrays(1,&vao);
  glBindFramebuffer(GL_FRAMEBUFFER,fbo);
@@ -140,7 +141,8 @@ void main(){if(gl_FragCoord.x<1.0)discard;o=vec4(1,0,0,0);}
  GLuint p=Link("synthetic-count",vs,fs);if(!p)return false;
  GlesVisibilityCounter count;glDepthMask(GL_FALSE);glDisable(GL_STENCIL_TEST);glDisable(GL_SCISSOR_TEST);
  glEnable(GL_BLEND);glBlendEquation(GL_FUNC_ADD);glBlendFunc(GL_ONE,GL_ONE);glBindVertexArray(vao);
- count.Prepare(depth,w,h);
+ part?count.Prepare(depth,w,h,2,1,3,2):count.Prepare(depth,w,h,0,0,w,h);
+ const GLuint wantAll=part?12:60,wantBelow=part?6:30;
  for(unsigned k=0;k<2;k++){
   count.BeginPass();glUseProgram(p);glDepthFunc(k?GL_GREATER:GL_ALWAYS);
   for(float z:{-0.5f,0.5f}){glUniform1f(glGetUniformLocation(p,"uZ"),z);glDrawArrays(GL_TRIANGLES,0,3);}
@@ -148,8 +150,8 @@ void main(){if(gl_FragCoord.x<1.0)discard;o=vec4(1,0,0,0);}
  }
  count.Finish();GLuint all=0,below=0;bool ready=false;
  for(int i=0;i<200&&!ready;i++){ready=count.TryRead(all,below);if(!ready)SDL_Delay(10);}
- GLenum err=glGetError();bool ok=ready&&all==60&&below==30&&err==GL_NO_ERROR;
- __android_log_print(ok?ANDROID_LOG_INFO:ANDROID_LOG_ERROR,kTag,"%s count: all=%u expected=60, hidden=%u expected=30, GL error=%x",ok?"PASS":"FAIL",all,below,err);return ok;
+ GLenum err=glGetError();bool ok=ready&&all==wantAll&&below==wantBelow&&err==GL_NO_ERROR;
+ __android_log_print(ok?ANDROID_LOG_INFO:ANDROID_LOG_ERROR,kTag,"%s count: all=%u expected=%u, hidden=%u expected=%u, GL error=%x",ok?"PASS":"FAIL",all,wantAll,below,wantBelow,err);return ok;
 }
 }
 extern "C" __attribute__((visibility("default"))) int Hd2dGlesSmokeMain(int,char**){
@@ -166,7 +168,7 @@ extern "C" __attribute__((visibility("default"))) int Hd2dGlesSmokeMain(int,char
  __android_log_print(ANDROID_LOG_INFO,kTag,"GL=%s, renderer=%s; 3.2=%d",glGetString(GL_VERSION),glGetString(GL_RENDERER),es32);
  const bool floatColor=SDL_GL_ExtensionSupported("GL_EXT_color_buffer_float"),floatBlend=SDL_GL_ExtensionSupported("GL_EXT_float_blend");
  __android_log_print(ANDROID_LOG_INFO,kTag,"Extensions: color_buffer_float=%d float_blend=%d",floatColor,floatBlend);
- bool shaders=ShaderTests();bool targets=FloatTargetsTest();bool counts=CountTest();
+ bool shaders=ShaderTests();bool targets=FloatTargetsTest();bool counts=CountTest(false)&&CountTest(true);
  bool pass=shaders&&targets&&counts&&(!es32||(floatColor&&floatBlend));
  __android_log_print(pass?ANDROID_LOG_INFO:ANDROID_LOG_ERROR,kTag,"RESULT %s (%s)",pass?"PASS":"FAIL",es32?"GLES 3.2":"GLES 3.1 subset");
  SDL_GL_DeleteContext(ctx);SDL_DestroyWindow(window);SDL_Quit();return pass?0:1;

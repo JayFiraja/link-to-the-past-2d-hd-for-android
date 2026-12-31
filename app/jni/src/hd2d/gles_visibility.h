@@ -10,7 +10,9 @@
 namespace hd2d {
 class GlesVisibilityCounter {
  public:
-  void Prepare(GLuint depth, int width, int height) {
+  // x to h: the only part of the picture that is drawn and counted.
+  void Prepare(GLuint depth, int width, int height, int x, int y, int w, int h) {
+    x_=x; y_=y; w_=w; h_=h;
     if (!program_) Init();
     if (fence_) Fail("visibility request still pending");
     if (!fbo_) glGenFramebuffers(1,&fbo_),glGenTextures(1,&texture_);
@@ -37,21 +39,20 @@ class GlesVisibilityCounter {
   }
   void BeginPass() {
     glBindFramebuffer(GL_FRAMEBUFFER,fbo_);glViewport(0,0,width_,height_);
-    const bool scissor=glIsEnabled(GL_SCISSOR_TEST);
-    if(scissor) glDisable(GL_SCISSOR_TEST);
+    glEnable(GL_SCISSOR_TEST);glScissor(x_,y_,w_,h_);
     const GLfloat zero[4]={};
     glClearBufferfv(GL_COLOR,0,zero);
-    if(scissor) glEnable(GL_SCISSOR_TEST);
   }
   void ReducePass(GLuint scene_fbo,unsigned index) {
     // Avoid attachment feedback by unbinding the count FBO before sampling.
-    glBindFramebuffer(GL_FRAMEBUFFER,scene_fbo);
+    glDisable(GL_SCISSOR_TEST);glBindFramebuffer(GL_FRAMEBUFFER,scene_fbo);
     glMemoryBarrier(GL_FRAMEBUFFER_BARRIER_BIT|GL_TEXTURE_FETCH_BARRIER_BIT);
     glUseProgram(program_);glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,texture_);
     glUniform1i(glGetUniformLocation(program_,"uCountTex"),0);
     glUniform1ui(glGetUniformLocation(program_,"uIndex"),index);
+    glUniform4i(glGetUniformLocation(program_,"uPart"),x_,y_,x_+w_,y_+h_);
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER,0,buffer_);
-    glDispatchCompute((width_+15)/16,(height_+15)/16,1);
+    glDispatchCompute((w_+15)/16,(h_+15)/16,1);
     glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
   }
   void Finish() {
@@ -86,6 +87,6 @@ class GlesVisibilityCounter {
   }
   GLuint fbo_=0,texture_=0,buffer_=0,program_=0;
   GLsync fence_=nullptr;
-  int width_=0,height_=0;
+  int width_=0,height_=0,x_=0,y_=0,w_=0,h_=0;
 };
 } // namespace hd2d
