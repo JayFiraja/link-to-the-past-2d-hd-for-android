@@ -28,6 +28,8 @@ public class GameState {
     /** Request equipping the item in grid slot 1..20; applied on the game thread. */
     public static native void equipSlot(int slot);
     public static native void assignSlotX(int slot);
+    /** Hold or release the button of the equipped Y item, or of the X item. */
+    public static native void useItem(boolean xItem, boolean down);
     /** Toggle the extended aspect ratio at runtime; applied on the game thread. */
     public static native void setWidescreen(boolean on);
     public static native boolean isWidescreen();

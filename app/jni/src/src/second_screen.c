@@ -450,6 +450,24 @@ void SS_EquipSlot(int slot) {
     g_pending_equip_slot = slot;
 }
 
+// Joypad bits of the item buttons that a finger holds on the second screen. A tap shorter than a frame still counts.
+static volatile int g_ss_use_held, g_ss_use_tapped;
+
+void SS_UseItem(bool x_item, bool down) {
+  int bit = x_item ? 1 << 9 : 1 << 1;
+  if (down)
+    g_ss_use_tapped |= bit, g_ss_use_held |= bit;
+  else
+    g_ss_use_held &= ~bit;
+}
+
+// Joypad bits to add to this frame's input; nothing in menus and texts.
+int SecondScreen_Buttons(void) {
+  int bits = g_ss_use_held | g_ss_use_tapped;
+  g_ss_use_tapped = 0;
+  return main_module_index == 7 || main_module_index == 9 ? bits : 0;
+}
+
 void SS_AssignSlotX(int slot) {
   if (slot >= 1 && slot <= 20)
     g_pending_assign_x_slot = slot;

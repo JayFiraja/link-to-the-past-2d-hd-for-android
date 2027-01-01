@@ -680,6 +680,10 @@ int main(int argc, char** argv) {
         SDL_PauseAudioDevice(device, audiopaused);
     }
 
+    // Read here, so that a tap during a pause is not kept for later.
+    extern int SecondScreen_Buttons(void);
+    const int touch_buttons = SecondScreen_Buttons();
+
     if (g_paused) {
       SDL_Delay(16);
       continue;
@@ -700,7 +704,7 @@ int main(int argc, char** argv) {
     int inputs = g_input1_state;
     if (g_input1_state & 0xf0)
       g_gamepad_buttons = 0;
-    inputs |= g_gamepad_buttons;
+    inputs |= g_gamepad_buttons | touch_buttons;
 
     extern void SecondScreen_RunFrameHook(void);
     SecondScreen_RunFrameHook();

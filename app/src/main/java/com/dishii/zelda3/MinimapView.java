@@ -177,7 +177,18 @@ public class MinimapView extends View {
     // had (true/deluxe/opuz/deluxe-opuz) so turning it back on restores it.
     private boolean msuOn, msuOnApplied, msuPack;
     private String msuOnValue = "true";
-    private int armedRing = 0;          // 1/2 = next items-grid tap assigns Y/X
+    private int armedRing = 0;          // 1/2 = next items-grid tap assigns Y/X (an empty ring was tapped)
+    private int useRing = 0;            // 1/2 = a finger holds the Y/X ring, which holds its button
+
+    // an item of the grid under the finger, on its way back or into a ring
+    private static final int DRAG_NONE = 0, DRAG_PRESSED = 1, DRAG_HELD = 2, DRAG_RETURN = 3, DRAG_DROP = 4;
+    private static final float LIFT_MS = 170, RETURN_MS = 300, DROP_MS = 150, POP_MS = 260, HOLD_MS = 220;
+    private int dragState = DRAG_NONE, dragItem, dragRing;
+    private long dragAt;                // when this state began
+    private float dragX, dragY, dragStartX, dragStartY;             // the finger
+    private float ghostX, ghostY, ghostScale, ghostFromX, ghostFromY, ghostFromScale;
+    private final long[] ringPopAt = new long[3];
+    private float gridIcon;             // pixels per icon pixel in the grid
     private static final String[] PAD_CMD_NAMES = {
         "UP", "DOWN", "LEFT", "RIGHT", "SELECT", "START", "A", "B", "X", "Y", "L", "R",
     };
@@ -484,6 +495,8 @@ public class MinimapView extends View {
         if ((inHouse || special) && !hasLastOutdoor && !haveExit)
             uiMode = MODE_CINEMA;
         if (uiMode != MODE_GAME || !artReady) {
+            releaseTouch();
+            dragState = DRAG_NONE;
             drawCinemaScreen(canvas, w, h);
             if (isAttachedToWindow()) postInvalidateOnAnimation();
             return;
@@ -518,6 +531,7 @@ public class MinimapView extends View {
         }
         drawSidebar(canvas, w - sideW + 4 * u, 10 * u, sideW - 14 * u, h - tabH - 14 * u, dungeonMode);
         drawTabBar(canvas, w, h, tabH);
+        drawDraggedItem(canvas);
         if (crtBottom) drawScanlines(canvas, w, h);
 
         if (isAttachedToWindow()) postInvalidateOnAnimation();
@@ -1576,9 +1590,9 @@ public class MinimapView extends View {
             drawNumber(c, sram(0x6F), 1, ne - 8 * s, ry, s, false);
         }
 
-        // equipped item ring, centered between the vitals and the chip: tap
-        // cycles to the next owned item; with the X ITEM RING setting on, two
-        // stacked rings (Y above X) that arm tap-to-assign on the items grid
+        // equipped item ring, centered between the vitals and the chip: a touch
+        // uses the item and items of the grid can be dropped on it; with the
+        // X ITEM RING setting on, two stacked rings (Y above X)
         float vb = my + barH;   // bottom of the vitals cluster
         // lay the rings out against the tallest chip (dungeon, with keys) so
         // they don't jump when the keys row appears and disappears
@@ -1588,7 +1602,7 @@ public class MinimapView extends View {
         if (xRing) {
             // two smaller rings stacked, capped so they stay inside the
             // column and clear of the counters chip and the vitals
-            float ringR = Math.min(Math.min(44 * u, w / 2 - 12 * u), (cyS - vb) / 4 - 8 * u);
+            float ringR = Math.min(Math.min(60 * u, w / 2 - 12 * u), (cyS - vb) / 4 - 8 * u);
             float rcx = x + w / 2;
             float cyY = rcy - ringR - 6 * u, cyX = rcy + ringR + 6 * u;
             yRingR.set(rcx - ringR, cyY - ringR, rcx + ringR, cyY + ringR);
@@ -1603,21 +1617,39 @@ public class MinimapView extends View {
                 aa.setColor(Color.argb(a, 232, 194, 96));
                 c.drawCircle(rcx, armedRing == 1 ? cyY : cyX, ringR + 6 * u, aa);
             }
-            drawItemRing(c, rcx, cyY, ringR, slot, "Y");
-            drawItemRing(c, rcx, cyX, ringR, nativeBroken ? 0 : GameState.getEquippedSlotX(), "X");
+            drawItemRing(c, rcx, cyY, ringR, slot, 1);
+            drawItemRing(c, rcx, cyX, ringR, nativeBroken ? 0 : GameState.getEquippedSlotX(), 2);
         } else {
-            float ringR = Math.min(66 * u, (cyS - vb) / 2 - 8 * u);
+            float ringR = Math.min(Math.min(80 * u, w / 2 - 12 * u), (cyS - vb) / 2 - 8 * u);
             float rcx = x + w / 2;
             yRingR.set(rcx - ringR, rcy - ringR, rcx + ringR, rcy + ringR);
-            drawItemRing(c, rcx, rcy, ringR, slot, "Y");
+            drawItemRing(c, rcx, rcy, ringR, slot, 1);
         }
     }
 
     /** One item ring: the ring itself, the item in the given grid slot
-     *  (icon sized to the ring), and a button letter at the top right. */
-    private void drawItemRing(Canvas c, float cx, float cy, float r, int slot, String label) {
+     *  (icon sized to the ring), and a button letter at the top right. ring: 1 = Y, 2 = X. */
+    private void drawItemRing(Canvas c, float cx, float cy, float r, int slot, int ring) {
+        boolean over = dragState == DRAG_HELD && ringAt(dragX, dragY) == ring, held = useRing == ring;
+        float pop = msSince(ringPopAt[ring]) / POP_MS;
+        if (over) r *= 1.12f;
+        else if (held) r *= 0.93f;
+        else if (pop < 1) r *= 1 + 0.16f * (float) Math.sin(pop * Math.PI) * (1 - pop);
+        if (dragState == DRAG_HELD) {
+            aa.setStyle(Paint.Style.STROKE);
+            aa.setStrokeWidth(5 * u);
+            aa.setColor(Color.argb(over ? 230 : 90, 232, 194, 96));
+            c.drawCircle(cx, cy, r + 5 * u, aa);
+        }
         drawRing(c, cx, cy, r);
-        if (slot >= 1 && slot <= 20) {
+        if (over || held) {
+            aa.setStyle(Paint.Style.FILL);
+            aa.setColor(Color.argb(70, 255, 235, 160));
+            c.drawCircle(cx, cy, r - 5 * u, aa);
+        }
+        String label = ring == 2 ? "X" : "Y";
+        boolean landing = dragState == DRAG_DROP && dragRing == ring;
+        if (slot >= 1 && slot <= 20 && !landing) {
             int i = slot - 1;
             int lv = "bottle".equals(ITEM_NAMES[i]) ? bottleLevel() : sram(0x40 + i);
             lv = Math.min(Math.max(lv, 0), ITEM_MAX_LEVEL[i]);
@@ -1756,6 +1788,7 @@ public class MinimapView extends View {
         int cellW = (int) Math.min((r.width() - 70 * u) / 5, (r.height() - 100 * u) / 4);
         gridCellW = cellW;
         gridX = (int) (r.centerX() - cellW * 2.5f);
+        gridIcon = Math.max(3 * u, Math.min(6 * u, (cellW - 24 * u) / 16f));
         // center the grid vertically below the title
         gridY = (int) (r.top + 40 * u + (r.height() - 40 * u - 4 * cellW) / 2);
 
@@ -1797,12 +1830,132 @@ public class MinimapView extends View {
             int lv = "bottle".equals(ITEM_NAMES[i]) ? bottleLevel() : sram(0x40 + i);
             if (lv > 0) {
                 lv = Math.min(lv, ITEM_MAX_LEVEL[i]);
-                float is = Math.max(3 * u, Math.min(6 * u, (cellW - 24 * u) / 16f));
-                drawIcon(c, ITEM_NAMES[i] + "_" + lv, x + (cellW - 16 * is) / 2, y + (cellW - 16 * is) / 2, is);
+                boolean away = i == dragItem && (dragState == DRAG_HELD || dragState == DRAG_RETURN);
+                bmp.setAlpha(away ? 60 : 255);
+                drawIcon(c, ITEM_NAMES[i] + "_" + lv, x + (cellW - 16 * gridIcon) / 2, y + (cellW - 16 * gridIcon) / 2, gridIcon);
+                bmp.setAlpha(255);
             }
             if (i + 1 == equipped) drawText(c, "Y", x + cellW - 20 * u, y + 8 * u, 1.6f * u);
             if (xRing && i + 1 == equippedX)
                 drawText(c, "X", x + cellW - 20 * u, y + cellW - 22 * u, 1.6f * u);
+        }
+    }
+
+    // ---------- dragging an item ----------
+
+    private static float msSince(long t) { return (System.nanoTime() - t) / 1e6f; }
+
+    // Runs a little past its end and comes back, for things that are picked up or land.
+    private static float easeBack(float t) {
+        float k = t - 1;
+        return 1 + 2.7f * k * k * k + 1.7f * k * k;
+    }
+
+    /** The ring an item would land in there: 1 = Y, 2 = X, 0 = none. A little around it counts as well. */
+    private int ringAt(float x, float y) {
+        float reach = yRingR.width() * 0.62f;
+        boolean nearY = Math.hypot(x - yRingR.centerX(), y - yRingR.centerY()) < reach;
+        boolean nearX = xRing && Math.hypot(x - xRingR.centerX(), y - xRingR.centerY()) < reach;
+        if (nearY && nearX) return Math.abs(y - yRingR.centerY()) < Math.abs(y - xRingR.centerY()) ? 1 : 2;
+        return nearY ? 1 : nearX ? 2 : 0;
+    }
+
+    private void setDrag(int state) {
+        dragState = state;
+        dragAt = System.nanoTime();
+        ghostFromX = ghostX; ghostFromY = ghostY; ghostFromScale = ghostScale;
+    }
+
+    private void liftItem() {
+        ghostX = gridX + (dragItem % 5 + 0.5f) * gridCellW;
+        ghostY = gridY + (dragItem / 5 + 0.5f) * gridCellW;
+        ghostScale = 1;
+        setDrag(DRAG_HELD);
+        performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+    }
+
+    private void dropItem() {
+        dragRing = ringAt(dragX, dragY);
+        if (dragRing == 0 || nativeBroken || !slotOwned(dragItem)) { setDrag(DRAG_RETURN); return; }
+        if (dragRing == 2) GameState.assignSlotX(dragItem + 1);
+        else GameState.equipSlot(dragItem + 1);
+        armedRing = 0;
+        setDrag(DRAG_DROP);
+        performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+    }
+
+    // Moves the dragged item on and draws it above everything else.
+    private void drawDraggedItem(Canvas c) {
+        float ms = msSince(dragAt);
+        if (dragState == DRAG_PRESSED && ms > HOLD_MS) { liftItem(); ms = 0; }
+        if (dragState == DRAG_NONE || dragState == DRAG_PRESSED) return;
+        float toX, toY, toScale, t, grow;
+        if (dragState == DRAG_HELD) {
+            // above the finger, or it would hide the item
+            toX = dragX; toY = dragY - 30 * u; toScale = ringAt(dragX, dragY) != 0 ? 1.15f : 1.4f;
+            t = Math.min(ms / LIFT_MS, 1);
+            grow = easeBack(t);
+            t = 1 - (1 - t) * (1 - t);
+            if (ms > LIFT_MS) { ghostFromScale += (toScale - ghostFromScale) * 0.25f; toScale = ghostFromScale; }
+        } else if (dragState == DRAG_RETURN) {
+            toX = gridX + (dragItem % 5 + 0.5f) * gridCellW; toY = gridY + (dragItem / 5 + 0.5f) * gridCellW; toScale = 1;
+            t = Math.min(ms / RETURN_MS, 1);
+            grow = t = easeBack(t);
+        } else {
+            RectF ring = dragRing == 2 ? xRingR : yRingR;
+            toX = ring.centerX(); toY = ring.centerY(); toScale = ring.width() / 2 / 13.2f / gridIcon;
+            t = Math.min(ms / DROP_MS, 1);
+            grow = t = t * t * (3 - 2 * t);
+        }
+        ghostX = ghostFromX + (toX - ghostFromX) * t;
+        ghostY = ghostFromY + (toY - ghostFromY) * t;
+        ghostScale = ghostFromScale + (toScale - ghostFromScale) * grow;
+        int lv = "bottle".equals(ITEM_NAMES[dragItem]) ? bottleLevel() : sram(0x40 + dragItem);
+        lv = Math.min(Math.max(lv, 1), ITEM_MAX_LEVEL[dragItem]);
+        float s = gridIcon * ghostScale, high = Math.max(ghostScale - 1, 0) * 40 * u;
+        aa.setStyle(Paint.Style.FILL);
+        aa.setColor(Color.argb((int) Math.min(high * 6 / u, 90), 0, 0, 0));
+        dst.set(ghostX - 7 * s, ghostY + 5 * s + high, ghostX + 7 * s, ghostY + 9 * s + high);
+        c.drawOval(dst, aa);
+        drawIcon(c, ITEM_NAMES[dragItem] + "_" + lv, ghostX - 8 * s, ghostY - 8 * s, s);
+        if (dragState == DRAG_RETURN && ms >= RETURN_MS) dragState = DRAG_NONE;
+        if (dragState == DRAG_DROP && ms >= DROP_MS) { dragState = DRAG_NONE; ringPopAt[dragRing] = System.nanoTime(); }
+    }
+
+    // Lets go of whatever a finger holds.
+    private void releaseTouch() {
+        if (useRing != 0 && !nativeBroken) GameState.useItem(useRing == 2, false);
+        useRing = 0;
+        if (dragState == DRAG_HELD) setDrag(DRAG_RETURN);
+        else if (dragState == DRAG_PRESSED) dragState = DRAG_NONE;
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        releaseTouch();
+        super.onDetachedFromWindow();
+    }
+
+    private void tapGridItem(int i) {
+        if (!slotOwned(i) || nativeBroken) return;
+        int ring = xRing && armedRing == 2 ? 2 : 1;
+        if (ring == 2) GameState.assignSlotX(i + 1);
+        else GameState.equipSlot(i + 1);
+        armedRing = 0;
+        tapFlashSlot = i;
+        tapFlashUntil = System.nanoTime() + 250_000_000L;
+        ringPopAt[ring] = System.nanoTime();
+    }
+
+    // The ring's item is used for as long as the finger stays on it.
+    private void pressRing(int ring) {
+        int slot = nativeBroken ? 0 : ring == 2 ? GameState.getEquippedSlotX() : GameState.getEquippedSlot();
+        if (slot != 0) {
+            useRing = ring;
+            armedRing = 0;
+            GameState.useItem(ring == 2, true);
+        } else if (tab == TAB_ITEMS) {
+            armedRing = armedRing == ring ? 0 : ring;
         }
     }
 
@@ -1971,6 +2124,14 @@ public class MinimapView extends View {
         // the settings list scrolls, so its taps resolve on UP (a drag is not a tap)
         if (action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_UP
                 || action == MotionEvent.ACTION_CANCEL) {
+            dragX = x; dragY = y;
+            if (action == MotionEvent.ACTION_MOVE) {
+                if (dragState == DRAG_PRESSED && Math.hypot(x - dragStartX, y - dragStartY) > 12 * u) liftItem();
+            } else {
+                if (action == MotionEvent.ACTION_UP && dragState == DRAG_PRESSED) tapGridItem(dragItem);
+                else if (action == MotionEvent.ACTION_UP && dragState == DRAG_HELD) dropItem();
+                releaseTouch();
+            }
             if (statesTouch) {
                 if (action == MotionEvent.ACTION_MOVE) {
                     if (Math.abs(y - statesTouchStartY) > 18 * u) statesScrolling = true;
@@ -2060,24 +2221,11 @@ public class MinimapView extends View {
         }
 
         if (yRingR.contains(x, y)) {
-            if (xRing) {
-                // arm (items screen only): the next grid tap assigns this button
-                if (tab == TAB_ITEMS) armedRing = (armedRing == 1) ? 0 : 1;
-            } else if (!nativeBroken) {
-                // cycle to the next owned item
-                int cur = GameState.getEquippedSlot();
-                for (int k = 1; k <= 20; k++) {
-                    int slot = ((cur - 1 + k) % 20) + 1;
-                    if (slotOwned(slot - 1)) {
-                        GameState.equipSlot(slot);
-                        break;
-                    }
-                }
-            }
+            pressRing(1);
             return true;
         }
         if (xRing && xRingR.contains(x, y)) {
-            if (tab == TAB_ITEMS) armedRing = (armedRing == 2) ? 0 : 2;
+            pressRing(2);
             return true;
         }
 
@@ -2087,13 +2235,10 @@ public class MinimapView extends View {
             if (x >= gridX && y >= gridY && col >= 0 && col <= 4 && row >= 0 && row <= 3) {
                 int i = row * 5 + col;
                 if (slotOwned(i) && !nativeBroken) {
-                    if (xRing && armedRing == 2)
-                        GameState.assignSlotX(i + 1);
-                    else
-                        GameState.equipSlot(i + 1);
-                    armedRing = 0;
-                    tapFlashSlot = i;
-                    tapFlashUntil = System.nanoTime() + 250_000_000L;
+                    // a short touch equips it, holding or moving picks it up
+                    dragItem = i;
+                    dragStartX = dragX = x; dragStartY = dragY = y;
+                    setDrag(DRAG_PRESSED);
                 }
             }
             return true;
