@@ -113,15 +113,15 @@ const int kShadowSize = 2048;
 // ---------------------------------------------------------------- GL helpers --
 class Shader {
 public:
-  Shader(const char *vs, const char *fs) {
+  Shader(const char *vs, const char *fs, const char *define = "") {
     id_ = glCreateProgram();
     for (int i = 0; i < 2; i++) {
       GLuint s = glCreateShader(i ? GL_FRAGMENT_SHADER : GL_VERTEX_SHADER);
       // Convert the version header without changing the shader logic.
 #ifdef __ANDROID__
-      const auto shader_source = ShaderSourceForApi(i ? fs : vs, true);
+      const auto shader_source = WithDefine(ShaderSourceForApi(i ? fs : vs, true), define);
 #else
-      const auto shader_source = ShaderSourceForApi(i ? fs : vs, false);
+      const auto shader_source = WithDefine(ShaderSourceForApi(i ? fs : vs, false), define);
 #endif
       const char *src = shader_source.c_str();
       glShaderSource(s, 1, &src, nullptr);
@@ -145,6 +145,8 @@ public:
   void Set2(const char *n, const float *v, int count) const { if (count) glUniform2fv(Loc(n), count, v); }
   void Set(const char *n, const Mat4 &m) const { glUniformMatrix4fv(Loc(n), 1, GL_FALSE, m.m); }
 private:
+  // Right behind the line with the version, which has to be the first.
+  static std::string WithDefine(std::string source, const char *define) { return source.insert(source.find('\n') + 1, define); }
   GLint Loc(const char *n) const { return glGetUniformLocation(id_, n); }
   static void Check(GLuint id, bool program) {
     GLint ok = 0;
@@ -419,6 +421,7 @@ private:
   void UploadSprites(const Hd2dScene &s, const Mat4 &vp, int width, int height);
   void UploadHud(const Hd2dScene &s);
   void UploadCover(const Hd2dScene &s);
+  bool PlainRoom(const Hd2dScene &s) const;
   void DrawGeometry(const Shader &sh);
   void DrawFront(const Shader &sh, const GLint *first, const GLsizei *count);
   void LookForLink(const Shader &sh);
@@ -448,6 +451,7 @@ private:
   Hd2dScene *land_ = nullptr;  // behind the title
   bool in_land_ = false;
   float land_shown_ = 0;
+  Shader *full_scene_sh_, *plain_room_sh_;  // scene_sh_ is one of them
   Shader *shadow_sh_, *scene_sh_, *ao_sh_, *blur_sh_, *bright_sh_, *dof_sh_, *final_sh_, *mote_sh_, *rain_sh_, *sky_sh_, *warp_sh_;
   MapTexture map_;
   Terrain terrain_;
@@ -584,7 +588,8 @@ void Renderer::Init() {
   ready_ = true;
   start_ = last_ = std::chrono::steady_clock::now();
   shadow_sh_ = new Shader(kShadowVs, kShadowFs);
-  scene_sh_ = new Shader(kSceneVs, kSceneFs);
+  scene_sh_ = full_scene_sh_ = new Shader(kSceneVs, kSceneFs);
+  plain_room_sh_ = new Shader(kSceneVs, kSceneFs, "#define PLAIN_ROOM\n");
   ao_sh_ = new Shader(kScreenVs, kAoFs);
   mirror_sh_ = new Shader(kScreenVs, kMirrorFs), mirror_soft_sh_ = new Shader(kScreenVs, kMirrorSoftFs), mirror_mix_sh_ = new Shader(kScreenVs, kMirrorMixFs);
   smoke_sh_ = new Shader(kScreenVs, kSmokeFs);
@@ -1556,6 +1561,13 @@ void Renderer::DrawCloak(const Shader &then) {
   then.Use(), BindTex(1, sprite_tex_), BindTex(0, map_.tex());
 }
 
+// Inside, without weather, the light of a spell or the refined picture: everything PLAIN_ROOM switches off in kSceneFs.
+bool Renderer::PlainRoom(const Hd2dScene &s) const {
+  const bool mood = s.mood != kHd2dMood_None && (s.mood < kHd2dMood_Palace || s.mood > kHd2dMood_PalaceLast);
+  const bool magic = keys_on_ || !rings_.empty() || !scorch_.empty();
+  return terrain_.indoors() && !mood && !magic && !s.rain && !s.sky_end && gloom_ <= 0 && g_hd2d_prefs.refine == 0;
+}
+
 void Renderer::DrawGeometry(const Shader &sh) {
 #ifdef __ANDROID__
   const bool detail = &sh == scene_sh_ && getenv("HD2D_PROFILE") && g_hd2d_dev_tick >= 60 && g_hd2d_dev_tick < 70;
@@ -1647,16 +1659,15 @@ void Renderer::DrawGeometry(const Shader &sh) {
   sh.Set("uSouth", 1.0f), sh.Set("uGlass", 1.0f), sh.Set("uWallTop", terrain_.wall_top()), glStencilFunc(GL_EQUAL, 2, 5);
   glEnablei(GL_BLEND, 0), glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
   glBindVertexArray(map_vao_), draw_pass(1);
+  const bool things = count[2] > 0;
   sh.Set("uGlass", 0.6f), glStencilFunc(GL_EQUAL, 6, 5);
-  draw_pass(1);
+  if (things) draw_pass(1);
   // Last the pattern around the room: over them, but one can see through it.
   glStencilFunc(GL_EQUAL, 0, 5), glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
   sh.Set("uSouth", 2.0f), sh.Set("uGlass", 1.0f);
   glEnable(GL_BLEND), glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA), glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
   draw_pass(2);
-  sh.Set("uGlass", 0.65f), glStencilFunc(GL_EQUAL, 1, 1);
-  draw_pass(2);
-  glStencilFunc(GL_EQUAL, 4, 4);
+  sh.Set("uGlass", 0.65f), glStencilFunc(GL_LEQUAL, 3, 7);  // figures and things alike
   draw_pass(2);
   // Right behind a southern edge: closed where nothing is below.
   sh.Set("uSouth", 4.0f), sh.Set("uGlass", 1.0f), glStencilFunc(GL_EQUAL, 0, 3);
@@ -1664,7 +1675,7 @@ void Renderer::DrawGeometry(const Shader &sh) {
   sh.Set("uGlass", 0.8f), glStencilFunc(GL_EQUAL, 2, 7);
   draw_pass(4);
   sh.Set("uGlass", 0.4f), glStencilFunc(GL_EQUAL, 6, 7);
-  draw_pass(4);
+  if (things) draw_pass(4);
   sh.Set("uGlass", 0.25f), glStencilFunc(GL_EQUAL, 3, 3);
   draw_pass(4);
   glDisable(GL_BLEND), glColorMaski(1, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
@@ -2500,6 +2511,7 @@ bool Renderer::Draw(GLuint flat_tex, int flat_w, int flat_h, GLuint target, int 
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glColorMaski(1, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE), glEnable(GL_DEPTH_TEST);
   }
+  scene_sh_ = PlainRoom(s) ? plain_room_sh_ : full_scene_sh_;
   scene_sh_->Use(), scene_sh_->Set("uFarSky", far_sky);
   scene_sh_->Set("uViewProj", vp), scene_sh_->Set("uView", view), scene_sh_->Set("uLight", light);
   const float floor[4] = { (float)s.floor_u, (float)s.floor_v, (float)s.floor_x, (float)s.floor_y };
