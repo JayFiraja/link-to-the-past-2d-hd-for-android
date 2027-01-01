@@ -15,7 +15,7 @@ namespace hd2d {
 
 namespace {
 const float kCell = 8;
-const float kLeanOut = 0.4f;    // of the walls at the sides
+const float kLeanOut = Terrain::kSideLean;
 const float kBorder = 9;        // height of the southern border
 const uint16_t kSkyWord = 0x18c9;
 

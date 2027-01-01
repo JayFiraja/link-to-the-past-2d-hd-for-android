@@ -200,6 +200,13 @@ uint32_t Rgba(uint16_t c) {
   return (r << 3 | r >> 2) | (g << 3 | g >> 2) << 8 | (b << 3 | b >> 2) << 16 | 0xff000000u;
 }
 
+// A colour of the picture made darker, 1: as it is.
+uint32_t Dimmed(uint32_t colour, float dim) {
+  uint32_t out = colour & 0xff000000u;
+  for (int k = 0; k < 24; k += 8) out |= (uint32_t)((colour >> k & 255) * dim) << k;
+  return out;
+}
+
 // ------------------------------------------------------------- map texture --
 // The whole area as one texture. Only cells whose tile, picture or palette
 // changed are redrawn (animated water and flowers, cut grass, fades).
@@ -649,22 +656,67 @@ void Renderer::UploadSprites(const Hd2dScene &s, const Mat4 &vp, int width, int 
   // How close to the camera each part stands. Some reach further south than the feet, like a sword or the
   // foot of a step, and come closer for that. What the game draws in front of them must come along.
   std::vector<float> near(s.num_parts);
-  // Who walks into the northern or southern wall of a room is hidden by the same pixels as in the 2D picture.
+  // Who walks into the wall of a room is hidden by the same pixels as in the 2D picture.
   auto veiled = [&](const Hd2dPart &p) {
     const int kind = p.figure < 0 || p.stone >= 0 || p.in_air || s.in_pipe || s.in_mouth ? 0 : p.figure / 32 % 8;
     return (kind == kHd2dOwner_Link || kind == kHd2dOwner_Follower) && terrain_.InWall(p.foot_x, p.foot_y);
   };
   std::vector<uint8_t> veil(s.num_parts);
-  for (int i = 0; i < s.num_parts; i++) veil[i] = veiled(s.parts[i]);
-  auto feet_hidden = [&](int figure) {
-    int shown = 0;
+  // The door each of them is in, and how far he has gone in. A wall at the side leans, and its door with it.
+  struct Passage { Terrain::Way way = Terrain::kNoDoor; float edge = 0, deep = 0; int side = 0; };
+  auto passage_of = [&](float x, float y) {
+    Passage d;
+    d.way = terrain_.DoorAt(x, y, &d.edge);
+    static const struct { int x, y; Terrain::Way way; } kBack[4] = { { 0, 1, Terrain::kNorth }, { 0, -1, Terrain::kSouth }, { 1, 0, Terrain::kWest }, { -1, 0, Terrain::kEast } };
+    for (int back = 8; back <= 48 && d.way == Terrain::kNoDoor; back += 8)  // behind its opening he is still in the door he came through
+      for (const auto &b : kBack)
+        if (d.way == Terrain::kNoDoor && terrain_.DoorAt(x + b.x * back, y + b.y * back, &d.edge) == b.way) d.way = b.way;
+    d.side = d.way == Terrain::kWest ? 1 : d.way == Terrain::kEast ? -1 : 0;
+    d.deep = d.side ? d.side * (d.edge - x) : d.way == Terrain::kNorth ? d.edge - y : d.way == Terrain::kSouth ? y - d.edge : 0;
+    return d;
+  };
+  std::vector<Passage> passage(s.num_parts);
+  for (int i = 0; i < s.num_parts; i++) {
+    const Hd2dPart &p = s.parts[i];
+    if (!(veil[i] = veiled(p))) continue;
+    int same = 0;
+    while (same < i && !(veil[same] && s.parts[same].foot_x == p.foot_x && s.parts[same].foot_y == p.foot_y)) same++;
+    passage[i] = same < i ? passage[same] : passage_of(p.foot_x, p.foot_y);
+  }
+  // The door throws its shadow on who goes through, in hard steps: on the side that is in first, and from above.
+  auto door_shade = [&](int i, int x, int y) {
+    const Hd2dPart &p = s.parts[i];
+    const Passage &d = passage[i];
+    if (d.way == Terrain::kNoDoor) return 1.0f;
+    const float above = Terrain::kSideLean * (p.foot_y - (p.y + y) - 10);
+    float in = d.deep - above;
+    if (d.way == Terrain::kNorth) in = std::min((d.deep + 4) * 2, d.edge - (p.y + y) + 2);
+    if (d.side) in = d.side * (d.edge - (p.x + x)) + above;
+    return in > 20 ? 0.45f : in > 13 ? 0.62f : in > 6 ? 0.80f : 1.0f;
+  };
+  // How much one still sees of the feet, 0 to 1. Their shadow goes with them.
+  auto feet_shown = [&](int figure) {
+    int shown = 0, all = 0;
     for (int i = 0; i < s.num_parts; i++) {
       const Hd2dPart &p = s.parts[i];
-      for (int y = 0; y < p.size && veil[i] && p.figure == figure; y++) shown += p.y + y >= p.foot_y - 8 && p.y + y < p.foot_y && (uint16_t)~(p.veil[y] | (p.size == 8 ? 0xff00 : 0));
+      if (!veil[i] || p.figure != figure) continue;
+      for (int y = 0; y < p.size; y++) {
+        if (p.y + y < p.foot_y - 8 || p.y + y >= p.foot_y) continue;
+        for (int x = 0; x < p.size; x++) all++, shown += !(p.veil[y] >> x & 1);
+      }
     }
-    return !shown;
+    return all ? shown / (float)all : 0.0f;
   };
   auto ground = [&](const Hd2dPart &p, float y) { return p.in_air ? link_h_ : p.level_x >= 0 ? terrain_.GroundAt(p.level_x, p.level_y, p.below) : terrain_.GroundAt(p.foot_x, y, p.below); };
+  // Where he stands: x, height and z. The painted floor of a door at the side rises with its wall. He is drawn larger than it, so he comes forward a little.
+  auto stand = [&](int i) {
+    const Hd2dPart &p = s.parts[i];
+    const Passage &d = passage[i];
+    const float deep = std::min(d.deep, 40.0f);
+    if (!d.side || deep <= 0) { const float g = ground(p, p.foot_y); return Vec3{ p.foot_x, g, p.foot_y + g }; }
+    const float g = terrain_.GroundAt(d.edge + d.side * 4, p.foot_y - 6);
+    return Vec3{ d.edge - d.side * deep * Terrain::kSideLean, g + deep, p.foot_y + g + deep + std::min(deep, 16.0f) * Terrain::kSideLean };
+  };
   for (int i = s.num_parts - 1; i >= 0; i--) {
     const Hd2dPart &p = s.parts[i];
     near[i] = p.base_y + ground(p, p.base_y);
@@ -710,22 +762,28 @@ void Renderer::UploadSprites(const Hd2dScene &s, const Mat4 &vp, int width, int 
   num_dots_ = 0;
   if (terrain_.indoors()) {
     int dot_figure[24];
-    float left[24], right[24];
+    float left[24], right[24], shown[24];
     for (int i = 0; i < s.num_parts; i++) {
       const Hd2dPart &p = s.parts[i];
       const int kind = p.figure < 0 ? 0 : p.figure / 32 % 8;
-      if (kind == 0 || p.stone >= 0 || p.flat || p.glows || p.lies || p.ghost || p.whirl > 0 || p.in_air || kind == kHd2dOwner_Garnish || under_cape(p) || (s.deep_in && kind == kHd2dOwner_Link) || (veil[i] && feet_hidden(p.figure))) continue;
+      if (kind == 0 || p.stone >= 0 || p.flat || p.glows || p.lies || p.ghost || p.whirl > 0 || p.in_air || kind == kHd2dOwner_Garnish || under_cape(p) || (s.deep_in && kind == kHd2dOwner_Link)) continue;
+      const float feet = veil[i] ? feet_shown(p.figure) : 1;
+      if (feet <= 0) continue;
       int k = 0;
       while (k < num_dots_ && dot_figure[k] != p.figure) k++;
       if (k == 24) continue;
       if (k == num_dots_) {
-        const float h = ground(p, p.foot_y);
+        const Vec3 at = stand(i);
         num_dots_++, dot_figure[k] = p.figure, left[k] = 1e9f, right[k] = -1e9f;
-        dot_[k][0] = p.foot_x, dot_[k][1] = h, dot_[k][2] = p.foot_y - gap[i] + h - 1;
+        dot_[k][0] = at.x, dot_[k][1] = at.y, dot_[k][2] = at.z - gap[i] - 1;
+        shown[k] = feet;
       }
       left[k] = std::min(left[k], p.x), right[k] = std::max(right[k], p.x + p.size);
     }
-    for (int k = 0; k < num_dots_; k++) dot_[k][3] = std::min(std::max((right[k] - left[k]) * 0.44f + 2, 5.0f), 18.0f);
+    for (int k = 0; k < num_dots_; k++) {
+      const float round = std::min(std::max((right[k] - left[k]) * 0.44f + 2, 5.0f), 18.0f);
+      dot_[k][3] = round * std::sqrt(shown[k]);
+    }
   }
   int cast_figure[kCasts];
   auto cast_of = [&](const Hd2dPart &p) {
@@ -743,7 +801,8 @@ void Renderer::UploadSprites(const Hd2dScene &s, const Mat4 &vp, int width, int 
     }
     if (!near_one) return -1;
     const int k = his ? 0 : num_casts_++;
-    cast_figure[k] = p.figure, cast_[k][0] = p.foot_x, cast_[k][1] = h, cast_[k][2] = p.foot_y - gap[&p - s.parts] + h, cast_[k][3] = 0;
+    const Vec3 at = stand((int)(&p - s.parts));
+    cast_figure[k] = p.figure, cast_[k][0] = at.x, cast_[k][1] = at.y, cast_[k][2] = at.z - gap[&p - s.parts], cast_[k][3] = 0;
     return k;
   };
   num_casts_ = 1, cast_figure[0] = -1, cast_[0][0] = cast_[0][1] = cast_[0][2] = -1e6f;  // the first one is always Link
@@ -781,6 +840,7 @@ void Renderer::UploadSprites(const Hd2dScene &s, const Mat4 &vp, int width, int 
           }
         }
         d = Rgba(colour);
+        if (veil[i]) d = Dimmed(d, door_shade(i, x, y));
       }
     }
     if (const int c = num_lamps_ || keys_on_ || s.lamp ? cast_of(p) : -1; c >= 0) {
@@ -847,7 +907,8 @@ void Renderer::UploadSprites(const Hd2dScene &s, const Mat4 &vp, int width, int 
     a.lean = d.lean = p.base_y - p.y, b.lean = c.lean = p.base_y - p.y - p.size;
     // Place on the screen: the spot on the ground is seen by the camera, from there
     // on the figure is drawn as in the original.
-    float fg = ground(p, p.foot_y), wx = p.foot_x, wy = fg * kStretch, wz = p.foot_y + fg;
+    const Vec3 spot = stand(i);
+    float wx = spot.x, wy = spot.y * kStretch, wz = spot.z;
     float w = vp.m[3] * wx + vp.m[7] * wy + vp.m[11] * wz + vp.m[15];
     if (w < 40) continue;
     float sx = (vp.m[0] * wx + vp.m[4] * wy + vp.m[8] * wz + vp.m[12]) / w * 0.5f + 0.5f;
@@ -889,7 +950,7 @@ void Renderer::UploadSprites(const Hd2dScene &s, const Mat4 &vp, int width, int 
       const int side = way == Terrain::kWest ? 1 : -1;
       std::pair<float, float> from, to;
       if (across) {
-        const float g = terrain_.GroundAt(edge + side * 4, p.base_y - 6), h = (g + kSideDoor) * kStretch, x = edge - side * kSideDoor * 0.4f;
+        const float g = terrain_.GroundAt(edge + side * 4, p.base_y - 6), h = (g + kSideDoor) * kStretch, x = edge - side * kSideDoor * Terrain::kSideLean;
         from = seen(x, h, p.base_y - 30 + g), to = seen(x, h, p.base_y + 18 + g);
       } else if (way == Terrain::kNorth) {
         const float g = terrain_.GroundAt(p.foot_x, edge + 4);
