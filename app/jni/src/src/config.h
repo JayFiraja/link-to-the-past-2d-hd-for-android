@@ -76,6 +76,7 @@ typedef struct Config {
   uint32 features0;
 
   const char *link_graphics;
+  int link_hair_color;  // 0x1RRGGBB, 0 for his own
   char *memory_buffer;
   const char *shader;
   const char *msu_path;

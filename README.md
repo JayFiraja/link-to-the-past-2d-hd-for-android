@@ -6,6 +6,7 @@
 > - Link no longer shows through or on top of walls on stairs and in north and south doors.
 > - **SWAP AB AND XY** on the lower display matches the printed buttons when the handheld is in its Xbox button mode. **REMAP BUTTONS** changes single buttons.
 > - The equipped item slots on the lower display are bigger. Tap or hold one to use its item, and drag items from the ITEMS screen onto a slot to equip them.
+> - **HAIR COLOUR** on the lower display changes Link's pink hair, with presets and sliders.
 > - The right stick turns the camera up to 45 degrees to each side and tilts it. It swings back when released, unless **KEEP CAMERA OFFSET** is on.
 > - `./gradlew -PdevBuild :app:assembleDebug` builds "Zelda 2D-HD Dev" (`com.ooc.zelda3hd2d.dev`), which installs beside the public app.
 >

@@ -30,6 +30,10 @@ public class GameState {
     public static native void assignSlotX(int slot);
     /** Hold or release the button of the equipped Y item, or of the X item. */
     public static native void useItem(boolean xItem, boolean down);
+    /** Colour Link's hair 0xRRGGBB, or -1 for the colour he came with. */
+    public static native void setHairColor(int rgb);
+    /** The colour of Link's hair as 0xRRGGBB; own = the one he came with. */
+    public static native int getHairColor(boolean own);
     /** Toggle the extended aspect ratio at runtime; applied on the game thread. */
     public static native void setWidescreen(boolean on);
     public static native boolean isWidescreen();

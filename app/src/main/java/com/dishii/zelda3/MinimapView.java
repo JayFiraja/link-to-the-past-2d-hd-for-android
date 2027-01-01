@@ -141,10 +141,15 @@ public class MinimapView extends View {
         false, false, false, false, false, true, false, false, false, false, false, false,
     };
 
+    // -1 is the colour Link came with
+    private static final int[] HAIR_PRESETS = { -1, 0xF0D060, 0xD87820, 0x8C5020, 0x4A3024, 0x303038, 0xE8E8F0, 0xD02828, 0x3878E0, 0x38B060 };
+    // Link from the front, the side and behind: chunks of his head and body
+    private static final int[][] HAIR_LOOKS = { { 2, 38 }, { 0, 68 }, { 4, 64 } };
+
     // touch regions (recomputed during draw)
     private final RectF tabItemsR = new RectF(), tabGearR = new RectF(), tabMapR = new RectF();
     private final RectF tabSettingsR = new RectF(), remapBackR = new RectF();
-    private final RectF[] settingsRowR = new RectF[14 + FEAT_MASKS.length];
+    private final RectF[] settingsRowR = new RectF[15 + FEAT_MASKS.length];
     private final RectF[] remapRowR = new RectF[12];
     private final RectF mapAreaR = new RectF(), yRingR = new RectF(), xRingR = new RectF();
 
@@ -157,6 +162,12 @@ public class MinimapView extends View {
     private int remapArm = -1;          // command index waiting for a button press
     private long remapArmAt;
     private final int[] padControls = new int[12];
+    private boolean hairMode = false;
+    private int hairSlider = -1;        // the slider a finger holds
+    private final float[] hair = new float[3];      // hue, saturation, brightness
+    private final RectF[] hairSliderR = { new RectF(), new RectF(), new RectF() };
+    private final RectF[] hairPresetR = new RectF[HAIR_PRESETS.length];
+    private final Bitmap[] hairLook = new Bitmap[HAIR_LOOKS.length];
     private boolean hudPrefApplied = false;
     private boolean xRingFeatChecked = false;
     private boolean xRing = false;      // second ring with the X-assigned item (ItemSwitchLR)
@@ -274,6 +285,7 @@ public class MinimapView extends View {
         for (int i = 0; i < plaqueR.length; i++) plaqueR[i] = new RectF();
         for (int i = 0; i < remapRowR.length; i++) remapRowR[i] = new RectF();
         for (int i = 0; i < settingsRowR.length; i++) settingsRowR[i] = new RectF();
+        for (int i = 0; i < hairPresetR.length; i++) hairPresetR[i] = new RectF();
         for (int i = 0; i < STATE_SLOTS; i++) {
             stateSaveR[i] = new RectF();
             stateLoadR[i] = new RectF();
@@ -341,10 +353,7 @@ public class MinimapView extends View {
             buf = new int[128 * 16];
             GameState.renderLetterSheet(buf);
             letters = Bitmap.createBitmap(buf, 128, 16, Bitmap.Config.ARGB_8888);
-            buf = new int[16 * 16];
-            GameState.renderLinkFace(buf, 0);
-            linkFace = Bitmap.createScaledBitmap(
-                    Bitmap.createBitmap(buf, 16, 16, Bitmap.Config.ARGB_8888), 32, 32, false);
+            renderLink();
 
             byte[] lay = new byte[200];
             Dungeon[] ds = new Dungeon[14];
@@ -366,6 +375,22 @@ public class MinimapView extends View {
         } catch (UnsatisfiedLinkError e) {
             nativeBroken = true;
             return false;
+        }
+    }
+
+    /** Draws the map marker and the pictures of the hair panel in his current colours. */
+    private void renderLink() {
+        int[] buf = new int[16 * 16];
+        GameState.renderLinkFace(buf, 0);
+        linkFace = Bitmap.createScaledBitmap(Bitmap.createBitmap(buf, 16, 16, Bitmap.Config.ARGB_8888), 32, 32, false);
+        for (int k = 0; k < HAIR_LOOKS.length; k++) {
+            int[] px = new int[16 * 24];
+            for (int part = 1; part >= 0; part--) {
+                GameState.renderLinkFace(buf, HAIR_LOOKS[k][part]);
+                for (int i = 0; i < 256; i++)
+                    if (buf[i] != 0) px[i + part * 8 * 16] = buf[i];
+            }
+            hairLook[k] = Bitmap.createBitmap(px, 16, 24, Bitmap.Config.ARGB_8888);
         }
     }
 
@@ -993,6 +1018,10 @@ public class MinimapView extends View {
             drawStatesPanel(c, r);
             return;
         }
+        if (hairMode) {
+            drawHairPanel(c, r);
+            return;
+        }
         drawText(c, "SETTINGS", r.centerX() - textWidth("SETTINGS", 3 * u) / 2, r.top + 18 * u, 3 * u);
 
         boolean ws = false, crt = false, hudHidden = false, keepLook = false;
@@ -1027,32 +1056,33 @@ public class MinimapView extends View {
             if (i == 0) { label = "SAVE STATES"; v = null; }
             else if (i == 1) { label = "REMAP BUTTONS"; v = null; }
             else if (i == 2) { label = "SWAP AB AND XY"; v = swapFace ? "ON" : "OFF"; }
-            else if (i == 3) { label = "SAVE STATE"; v = rowFlash(i, ""); }
-            else if (i == 4) { label = "LOAD STATE"; v = rowFlash(i, stateFile().exists() ? "" : "EMPTY"); }
-            else if (i == 5) { label = "AUTOSAVE"; v = autosave ? "ON" : "OFF"; }
-            else if (i == 6) { label = "WIDESCREEN"; v = ws ? "ON" : "OFF"; }
-            else if (i == 7) { label = "CRT TOP SCREEN"; v = crt ? "ON" : "OFF"; }
-            else if (i == 8) { label = "CRT THIS SCREEN"; v = crtBottom ? "ON" : "OFF"; }
-            else if (i == 9) { label = "TOP SCREEN HUD"; v = hudHidden ? "OFF" : "ON"; }
-            else if (i == 10) { label = "KEEP CAMERA OFFSET"; v = keepLook ? "ON" : "OFF"; }
-            else if (i == 11) { label = "X ITEM RING"; v = xRing ? "ON" : "OFF"; }
-            else if (i == 12) {
+            else if (i == 3) { label = "HAIR COLOUR"; v = null; }
+            else if (i == 4) { label = "SAVE STATE"; v = rowFlash(i, ""); }
+            else if (i == 5) { label = "LOAD STATE"; v = rowFlash(i, stateFile().exists() ? "" : "EMPTY"); }
+            else if (i == 6) { label = "AUTOSAVE"; v = autosave ? "ON" : "OFF"; }
+            else if (i == 7) { label = "WIDESCREEN"; v = ws ? "ON" : "OFF"; }
+            else if (i == 8) { label = "CRT TOP SCREEN"; v = crt ? "ON" : "OFF"; }
+            else if (i == 9) { label = "CRT THIS SCREEN"; v = crtBottom ? "ON" : "OFF"; }
+            else if (i == 10) { label = "TOP SCREEN HUD"; v = hudHidden ? "OFF" : "ON"; }
+            else if (i == 11) { label = "KEEP CAMERA OFFSET"; v = keepLook ? "ON" : "OFF"; }
+            else if (i == 12) { label = "X ITEM RING"; v = xRing ? "ON" : "OFF"; }
+            else if (i == 13) {
                 label = "SWAP SCREENS";
                 v = swapScreens != swapScreensApplied ? "RESTART" : (swapScreens ? "ON" : "OFF");
             }
-            else if (i == 13) {
+            else if (i == 14) {
                 label = "MSU-1 MUSIC";
                 v = !msuPack ? "NO PACK"
                         : msuOn != msuOnApplied ? "RESTART" : (msuOn ? "ON" : "OFF");
             }
             else {
-                int f = i - 14;
+                int f = i - 15;
                 label = FEAT_LABELS[f];
                 v = (((feats & FEAT_MASKS[f]) != 0) ^ FEAT_INVERT[f]) ? "ON" : "OFF";
             }
             drawText(c, label, row.left + 22 * u, ty, 3 * u);
             if (v == null) {
-                // chevron for the remap sub-screen
+                // chevron for a sub-screen
                 aa.setStyle(Paint.Style.STROKE); aa.setStrokeWidth(5 * u); aa.setColor(COL_GOLD);
                 float ax = row.right - 40 * u, ay = row.centerY();
                 c.drawLine(ax - 8 * u, ay - 12 * u, ax + 6 * u, ay, aa);
@@ -1093,39 +1123,42 @@ public class MinimapView extends View {
                 GameState.setSwapFaceButtons(swapFace);
                 updateIni("[General]", "SwapFaceButtons", swapFace ? "1" : "0");
             } else if (i == 3) {
+                Color.colorToHSV(GameState.getHairColor(false), hair);
+                hairMode = true;
+            } else if (i == 4) {
                 stateFile().getParentFile().mkdirs();
                 GameState.saveState();
                 rowFlashSet(i, "SAVED");
-            } else if (i == 4) {
+            } else if (i == 5) {
                 if (stateFile().exists()) {
                     GameState.loadState();
                     rowFlashSet(i, "LOADED");
                 } else {
                     rowFlashSet(i, "EMPTY");
                 }
-            } else if (i == 5) {
+            } else if (i == 6) {
                 autosave = !autosave;
                 GameState.setAutosave(autosave);
                 updateIni("[General]", "Autosave", autosave ? "1" : "0");
-            } else if (i == 6) {
+            } else if (i == 7) {
                 boolean on = !GameState.isWidescreen();
                 GameState.setWidescreen(on);
                 updateIni("[General]", "ExtendedAspectRatio", on ? "16:9" : "4:3");
-            } else if (i == 7) {
+            } else if (i == 8) {
                 boolean on = !GameState.isCrtFilter();
                 GameState.setCrtFilter(on);
                 updateIni("[Graphics]", "CrtFilter", on ? "1" : "0");
-            } else if (i == 8) {
+            } else if (i == 9) {
                 crtBottom = !crtBottom;
                 updateIni("[General]", "SecondScreenCrt", crtBottom ? "1" : "0");
-            } else if (i == 9) {
+            } else if (i == 10) {
                 boolean hide = !GameState.isHudHidden();
                 GameState.setHudHidden(hide);
                 getContext().getSharedPreferences("secondscreen", 0)
                         .edit().putBoolean("hideTopHud", hide).apply();
-            } else if (i == 10) {
-                GameState.setKeepLook(!GameState.isKeepLook());
             } else if (i == 11) {
+                GameState.setKeepLook(!GameState.isKeepLook());
+            } else if (i == 12) {
                 xRing = !xRing;
                 armedRing = 0;
                 updateIni("[General]", "SecondScreenXItemRing", xRing ? "1" : "0");
@@ -1135,12 +1168,12 @@ public class MinimapView extends View {
                     GameState.setFeature(FEAT_MASKS[0], true);
                     updateIni(FEAT_SECTIONS[0], FEAT_KEYS[0], "1");
                 }
-            } else if (i == 12) {
+            } else if (i == 13) {
                 // needs the game window rebuilt on the other display, which only
                 // happens at activity launch - the row shows RESTART until then
                 swapScreens = !swapScreens;
                 updateIni("[General]", "SecondScreenSwap", swapScreens ? "1" : "0");
-            } else if (i == 13) {
+            } else if (i == 14) {
                 // with no pack installed there is nothing to switch on, so the
                 // row just reads NO PACK and does nothing
                 if (!msuPack) return;
@@ -1150,7 +1183,7 @@ public class MinimapView extends View {
                 msuOn = !msuOn;
                 updateIni("[Sound]", "EnableMSU", msuOn ? msuOnValue : "false");
             } else {
-                int f = i - 14;
+                int f = i - 15;
                 boolean on = (GameState.getFeatures() & FEAT_MASKS[f]) == 0;
                 GameState.setFeature(FEAT_MASKS[f], on);
                 updateIni(FEAT_SECTIONS[f], FEAT_KEYS[f], on ? "1" : "0");
@@ -1166,8 +1199,7 @@ public class MinimapView extends View {
         }
     }
 
-    private void drawRemapPanel(Canvas c, RectF r) {
-        drawText(c, "REMAP BUTTONS", r.centerX() - textWidth("REMAP BUTTONS", 3 * u) / 2, r.top + 18 * u, 3 * u);
+    private void drawBackButton(Canvas c, RectF r) {
         remapBackR.set(r.left + 20 * u, r.top + 12 * u, r.left + 110 * u, r.top + 50 * u);
         fill.setColor(Color.rgb(28, 28, 28));
         c.drawRoundRect(remapBackR, 8 * u, 8 * u, fill);
@@ -1175,6 +1207,110 @@ public class MinimapView extends View {
         c.drawRoundRect(remapBackR, 8 * u, 8 * u, stroke);
         drawText(c, "BACK", remapBackR.centerX() - textWidth("BACK", 2.2f * u) / 2,
                 remapBackR.centerY() - 9 * u, 2.2f * u);
+    }
+
+    // ---------- Link's hair ----------
+
+    private void drawHairPanel(Canvas c, RectF r) {
+        drawText(c, "HAIR COLOUR", r.centerX() - textWidth("HAIR COLOUR", 3 * u) / 2, r.top + 18 * u, 3 * u);
+        drawBackButton(c, r);
+
+        // Link as he looks now, in whole pixels
+        float left = r.left + 28 * u, right = r.right - 28 * u, s = (float) Math.floor(8 * u);
+        dst.set(left, r.top + 70 * u, right, r.top + 70 * u + 24 * s + 32 * u);
+        fill.setColor(Color.rgb(56, 104, 56));
+        c.drawRoundRect(dst, 8 * u, 8 * u, fill);
+        stroke.setStrokeWidth(3 * u); stroke.setColor(COL_GOLD_DARK);
+        c.drawRoundRect(dst, 8 * u, 8 * u, stroke);
+        float y = dst.bottom + 22 * u, lookY = dst.top + 16 * u;
+        for (int k = 0; k < hairLook.length; k++) {
+            float x = left + (right - left) * (k + 0.5f) / hairLook.length - 8 * s;
+            src.set(0, 0, 16, 24);
+            dst.set(x, lookY, x + 16 * s, lookY + 24 * s);
+            c.drawBitmap(hairLook[k], src, dst, bmp);
+        }
+
+        int n = HAIR_PRESETS.length, now = nativeBroken ? 0 : GameState.getHairColor(false);
+        float gap = 10 * u, size = Math.min(56 * u, (right - left - (n - 1) * gap) / n);
+        float x0 = (left + right - n * size - (n - 1) * gap) / 2;
+        for (int i = 0; i < n; i++) {
+            RectF b = hairPresetR[i];
+            b.set(x0 + i * (size + gap), y, x0 + i * (size + gap) + size, y + size);
+            int rgb = HAIR_PRESETS[i] >= 0 ? HAIR_PRESETS[i] : nativeBroken ? 0 : GameState.getHairColor(true);
+            fill.setColor(0xFF000000 | rgb);
+            c.drawRoundRect(b, 8 * u, 8 * u, fill);
+            boolean on = sameHair(rgb, now);
+            stroke.setStrokeWidth((on ? 5 : 3) * u); stroke.setColor(on ? Color.WHITE : COL_GOLD_DARK);
+            c.drawRoundRect(b, 8 * u, 8 * u, stroke);
+        }
+        y += size + 24 * u;
+
+        String[] names = { "HUE", "COLOUR", "LIGHT" };
+        float barH = 40 * u, step = Math.min(62 * u, (r.bottom - 20 * u - barH - y) / 2), barX = left + 150 * u;
+        float[] hsv = new float[3];
+        for (int i = 0; i < 3; i++, y += step) {
+            RectF b = hairSliderR[i];
+            b.set(barX, y, right, y + barH);
+            drawText(c, names[i], left, b.centerY() - 10 * u, 2.4f * u);
+            int cells = 36;
+            for (int k = 0; k < cells; k++) {
+                System.arraycopy(hair, 0, hsv, 0, 3);
+                hsv[i] = (k + 0.5f) / cells * (i == 0 ? 360 : 1);
+                if (i == 0) { hsv[1] = Math.max(hsv[1], 0.6f); hsv[2] = Math.max(hsv[2], 0.7f); }
+                fill.setColor(Color.HSVToColor(hsv));
+                c.drawRect(b.left + b.width() * k / cells, b.top, b.left + b.width() * (k + 1) / cells + 1, b.bottom, fill);
+            }
+            stroke.setStrokeWidth(3 * u); stroke.setColor(COL_GOLD_DARK);
+            c.drawRect(b, stroke);
+            float kx = b.left + b.width() * (i == 0 ? hair[0] / 360 : hair[i]);
+            dst.set(kx - 9 * u, b.top - 6 * u, kx + 9 * u, b.bottom + 6 * u);
+            fill.setColor(Color.HSVToColor(hair));
+            c.drawRoundRect(dst, 5 * u, 5 * u, fill);
+            stroke.setStrokeWidth((hairSlider == i ? 6 : 4) * u); stroke.setColor(Color.WHITE);
+            c.drawRoundRect(dst, 5 * u, 5 * u, stroke);
+        }
+    }
+
+    // The game keeps 5 bits of each colour, which the screen shows a little differently.
+    private static boolean sameHair(int a, int b) {
+        for (int k = 0; k < 24; k += 8)
+            if (Math.abs((a >> k & 255) - (b >> k & 255)) > 8) return false;
+        return true;
+    }
+
+    // rgb -1 brings his own colour back.
+    private void setHair(int rgb, boolean save) {
+        if (nativeBroken) return;
+        GameState.setHairColor(rgb);
+        renderLink();
+        if (save) updateIni("[Graphics]", "LinkHairColor", rgb < 0 ? "" : String.format("%06X", rgb));
+    }
+
+    private void moveHairSlider(float x, boolean save) {
+        RectF b = hairSliderR[hairSlider];
+        float v = clamp((x - b.left) / b.width(), 0, 1);
+        hair[hairSlider] = hairSlider == 0 ? v * 359.9f : v;
+        setHair(Color.HSVToColor(hair) & 0xFFFFFF, save);
+    }
+
+    private void hairTouch(float x, float y) {
+        for (int i = 0; i < hairPresetR.length; i++) {
+            if (!hairPresetR[i].contains(x, y)) continue;
+            setHair(HAIR_PRESETS[i], true);
+            Color.colorToHSV(HAIR_PRESETS[i] >= 0 ? HAIR_PRESETS[i] : GameState.getHairColor(true), hair);
+            return;
+        }
+        for (int i = 0; i < 3; i++) {
+            RectF b = hairSliderR[i];
+            if (x < b.left - 20 * u || x > b.right + 20 * u || y < b.top - 10 * u || y > b.bottom + 10 * u) continue;
+            hairSlider = i;
+            moveHairSlider(x, false);
+        }
+    }
+
+    private void drawRemapPanel(Canvas c, RectF r) {
+        drawText(c, "REMAP BUTTONS", r.centerX() - textWidth("REMAP BUTTONS", 3 * u) / 2, r.top + 18 * u, 3 * u);
+        drawBackButton(c, r);
 
         // resolve a pending capture from the game thread
         if (remapArm >= 0 && !nativeBroken) {
@@ -2125,6 +2261,10 @@ public class MinimapView extends View {
         if (action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_UP
                 || action == MotionEvent.ACTION_CANCEL) {
             dragX = x; dragY = y;
+            if (hairSlider >= 0) {
+                moveHairSlider(x, action != MotionEvent.ACTION_MOVE);
+                if (action != MotionEvent.ACTION_MOVE) hairSlider = -1;
+            }
             if (action == MotionEvent.ACTION_MOVE) {
                 if (dragState == DRAG_PRESSED && Math.hypot(x - dragStartX, y - dragStartY) > 12 * u) liftItem();
             } else {
@@ -2152,7 +2292,7 @@ public class MinimapView extends View {
                     settingsTouchLastY = y;
                 } else {
                     if (action == MotionEvent.ACTION_UP && !settingsScrolling
-                            && tab == TAB_SETTINGS && !remapMode && !statesMode)
+                            && tab == TAB_SETTINGS && !remapMode && !statesMode && !hairMode)
                         settingsTap(x, y);
                     settingsTouch = false;
                 }
@@ -2196,6 +2336,9 @@ public class MinimapView extends View {
                     statesTouchStartY = statesTouchLastY = y;
                 }
                 return true;
+            } else if (hairMode) {
+                if (remapBackR.contains(x, y)) leaveSubPanel();
+                else if (!nativeBroken) hairTouch(x, y);
             } else if (remapMode) {
                 if (remapBackR.contains(x, y)) { leaveSubPanel(); return true; }
                 for (int i = 0; i < 12; i++) {
@@ -2276,6 +2419,7 @@ public class MinimapView extends View {
         if (remapArm >= 0 && !nativeBroken) GameState.armButtonCapture(false);
         remapArm = -1;
         remapMode = false;
+        hairMode = false;
         statesMode = false;
         statesTouch = false;
         statesScroll = 0;

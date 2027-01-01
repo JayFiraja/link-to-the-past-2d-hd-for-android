@@ -6,6 +6,7 @@
 #include "player.h"
 #include "sprite.h"
 #include "assets.h"
+#include "config.h"
 
 // Allow this to be overwritten
 uint16 kGlovesColor[2] = {0x52f6, 0x376};
@@ -2090,6 +2091,43 @@ void Palette_Load_LinkArmorAndGloves() {  // 9bedf9
   const uint16 *src = kPalette_ArmorAndGloves + link_armor * 15;
   Palette_LoadMultiple_Arbitrary(src, kPal_ArmorGloves, 14);
   Palette_UpdateGlovesColor();
+}
+
+// Link's hair is color 8 of his palette. Nothing else draws with it: the 3bpp sprites skip it when they are expanded,
+// and the bunny has a palette of his own.
+enum { kHairColor = 8, kNumTunics = 3 };
+static uint16 g_own_hair[kNumTunics];
+
+void LinkHair_Init(void) {
+  for (int i = 0; i < kNumTunics; i++)
+    g_own_hair[i] = kPalette_ArmorAndGloves[i * 15 + kHairColor - 1];
+  if (g_config.link_hair_color)
+    LinkHair_Set(g_config.link_hair_color & 0xffffff);
+}
+
+void LinkHair_Set(int rgb) {
+  int r = ((rgb >> 16 & 255) * 31 + 127) / 255, g = ((rgb >> 8 & 255) * 31 + 127) / 255, b = ((rgb & 255) * 31 + 127) / 255;
+  for (int i = 0; i < kNumTunics; i++)
+    kPalette_ArmorAndGloves[i * 15 + kHairColor - 1] = rgb < 0 ? g_own_hair[i] : r | g << 5 | b << 10;
+}
+
+uint16 LinkHair_Get(bool own) {
+  return own ? g_own_hair[0] : kPalette_ArmorAndGloves[kHairColor - 1];
+}
+
+void LinkHair_Frame(void) {
+  for (int p = 0x80; p < 0x100; p += 16) {
+    uint16 *aux = aux_palette_buffer + p, *now = main_palette_buffer + p;
+    for (int i = 0; i < kNumTunics; i++) {
+      const uint16 *pal = kPalette_ArmorAndGloves + i * 15 - 1;
+      // the gloves change color 13, so only the ones before it tell whose palette this is
+      if (aux[kHairColor] == pal[kHairColor] || memcmp(aux + 1, pal + 1, 7 * 2) || memcmp(aux + 9, pal + 9, 4 * 2)) continue;
+      if (now[kHairColor] == aux[kHairColor]) now[kHairColor] = pal[kHairColor];
+      aux[kHairColor] = pal[kHairColor];
+      flag_update_cgram_in_nmi++;
+      break;
+    }
+  }
 }
 
 void Palette_UpdateGlovesColor() {  // 9bee1b

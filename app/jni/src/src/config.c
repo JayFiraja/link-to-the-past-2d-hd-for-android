@@ -437,6 +437,9 @@ static bool HandleIniConfig(int section, const char *key, char *value) {
     } else if (StringEqualsNoCase(key, "LinkGraphics")) {
       g_config.link_graphics = value;
       return true;
+    } else if (StringEqualsNoCase(key, "LinkHairColor")) {
+      g_config.link_hair_color = strlen(value) == 6 ? 0x1000000 | (int)strtol(value, NULL, 16) : 0;
+      return true;
     } else if (StringEqualsNoCase(key, "Shader")) {
       g_config.shader = *value ? value : NULL;
       return true;

@@ -147,6 +147,10 @@ void Palette_Load_SpriteEnvironment_Dungeon();
 void Palette_MiscSprite_Outdoors();
 void Palette_Load_DungeonMapSprite();
 void Palette_Load_LinkArmorAndGloves();
+void LinkHair_Init(void);  // once the palettes are loaded, takes the color of the config
+void LinkHair_Set(int rgb);  // 0xRRGGBB, or -1 for the color he came with
+uint16 LinkHair_Get(bool own);
+void LinkHair_Frame(void);  // brings the palettes in use, also those of a save state, up to date
 void Palette_UpdateGlovesColor();
 void Palette_Load_DungeonMapBG();
 void Palette_Load_HUD();

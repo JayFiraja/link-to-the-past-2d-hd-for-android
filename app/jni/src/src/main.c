@@ -481,6 +481,7 @@ int main(int argc, char** argv) {
 #endif
   LoadAssets();
   LoadLinkGraphics();
+  LinkHair_Init();
 
   ZeldaInitialize();
   g_zenv.ppu->extraLeftRight = UintMin(g_config.extended_aspect_ratio, kPpuExtraLeftRight);

@@ -598,8 +598,12 @@ void SS_SetGamepadControls(const int *in) {
   g_pending_controls_set = 1;
 }
 
+void SS_SetHairColor(int rgb) { LinkHair_Set(rgb); }
+int SS_GetHairColor(bool own) { return SS_Snes555(LinkHair_Get(own)) & 0xffffff; }
+
 // Called from the main loop right before ZeldaRunFrame (game thread).
 void SecondScreen_RunFrameHook(void) {
+  LinkHair_Frame();
   // Track where Link last stood on the real overworld (for SS_GetIndoorExit).
   // Screens >= 0x80 are the special areas (Master Sword glade, Zora's Domain,
   // under the bridge); they run in their own small coordinate space near the
