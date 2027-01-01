@@ -86,6 +86,8 @@ static int g_snes_width, g_snes_height;
 static struct RendererFuncs g_renderer_funcs;
 static uint32 g_gamepad_modifiers;
 static uint16 g_gamepad_last_cmd[kGamepadBtn_Count];
+// The joypad bit of each command of kKeys_Controls
+static const uint8 kKbdRemap[] = { 0, 4, 5, 6, 7, 2, 3, 8, 0, 9, 1, 10, 11 };
 
 void NORETURN Die(const char *error) {
 #if defined(NDEBUG) && defined(_WIN32)
@@ -692,9 +694,20 @@ int main(int argc, char** argv) {
 
     static int stick;
     if (Hd2dSettings_Open()) {
-      for (int k = 0; k < 4; k++)  // the stick works there as well
-        if (g_gamepad_buttons & ~stick & 0x10 << k) SettingsKey(0, kKeys_Controls + k);
-      stick = g_gamepad_buttons;
+      const int now = g_gamepad_buttons | touch_buttons;  // the stick and the buttons on the screen work there as well
+      for (int k = kKeys_Controls; k <= kKeys_Controls_Last; k++)
+        if (now & ~stick & 1 << kKbdRemap[k]) SettingsKey(0, k);
+      stick = now;
+      DrawPpuFrameWithPerf();
+      SDL_Delay(12);
+      lastTick = SDL_GetTicks();
+      continue;
+    }
+
+    extern void SecondScreen_RunFrameHook(void);
+    extern bool SecondScreen_Holds(void);
+    if (SecondScreen_Holds()) {  // what is chosen on the map takes effect at once
+      SecondScreen_RunFrameHook();
       DrawPpuFrameWithPerf();
       SDL_Delay(12);
       lastTick = SDL_GetTicks();
@@ -707,7 +720,6 @@ int main(int argc, char** argv) {
       g_gamepad_buttons = 0;
     inputs |= g_gamepad_buttons | touch_buttons;
 
-    extern void SecondScreen_RunFrameHook(void);
     SecondScreen_RunFrameHook();
 
     SDL_LockMutex(g_audio_mutex);
@@ -833,7 +845,6 @@ static void HandleCommand_Locked(uint32 j, bool pressed);
 
 static void HandleCommand(uint32 j, bool pressed) {
   if (j <= kKeys_Controls_Last) {
-    static const uint8 kKbdRemap[] = { 0, 4, 5, 6, 7, 2, 3, 8, 0, 9, 1, 10, 11 };
     if (pressed)
       g_input1_state |= 1 << kKbdRemap[j];
     else

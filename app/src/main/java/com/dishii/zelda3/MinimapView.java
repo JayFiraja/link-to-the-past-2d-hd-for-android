@@ -212,6 +212,7 @@ public class MinimapView extends View {
     private final RectF[] stateSaveR = new RectF[STATE_SLOTS], stateLoadR = new RectF[STATE_SLOTS];
     private final Bitmap[] stateThumb = new Bitmap[STATE_SLOTS];
     private final long[] stateStamp = new long[STATE_SLOTS];   // .sav mtime, 0 = empty slot
+    private final boolean ownScreen;
     private final int[] thumbBuf = new int[GameState.THUMB_W * GameState.THUMB_H];
     private int thumbWantSlot = -1;      // a save waiting for its frame grab
     private long thumbWantAt;
@@ -278,8 +279,10 @@ public class MinimapView extends View {
         {8, 3800, 256},    // Turtle Rock
     };
 
-    public MinimapView(Context context) {
+    /** ownScreen: false when the view lies over the game, whose hearts and counters then have to stay. */
+    public MinimapView(Context context, boolean ownScreen) {
         super(context);
+        this.ownScreen = ownScreen;
         bmp.setFilterBitmap(false);
         stroke.setStyle(Paint.Style.STROKE);
         for (int i = 0; i < plaqueR.length; i++) plaqueR[i] = new RectF();
@@ -475,7 +478,7 @@ public class MinimapView extends View {
             hudPrefApplied = true;
             // hidden by default: the bottom screen already shows hearts, magic
             // and the counters, so the game's own strip is redundant
-            if (getContext().getSharedPreferences("secondscreen", 0).getBoolean("hideTopHud", true))
+            if (ownScreen && getContext().getSharedPreferences("secondscreen", 0).getBoolean("hideTopHud", true))
                 GameState.setHudHidden(true);
         }
 

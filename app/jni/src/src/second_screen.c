@@ -461,11 +461,24 @@ void SS_UseItem(bool x_item, bool down) {
     g_ss_use_held &= ~bit;
 }
 
-// Joypad bits to add to this frame's input; nothing in menus and texts.
+// The buttons drawn over the game on devices without a gamepad, as joypad bits.
+static volatile int g_ss_pad_held, g_ss_pad_tapped;
+// The map is open over the game, which waits until it is closed.
+static volatile bool g_ss_hold;
+
+void SS_SetPad(int bits) {
+  g_ss_pad_tapped |= bits & ~g_ss_pad_held;  // a tap shorter than a frame counts as well
+  g_ss_pad_held = bits;
+}
+
+void SS_SetHold(bool hold) { g_ss_hold = hold; }
+bool SecondScreen_Holds(void) { return g_ss_hold; }
+
+// Joypad bits to add to this frame's input; those of the item slots do nothing in menus and texts.
 int SecondScreen_Buttons(void) {
-  int bits = g_ss_use_held | g_ss_use_tapped;
-  g_ss_use_tapped = 0;
-  return main_module_index == 7 || main_module_index == 9 ? bits : 0;
+  int bits = g_ss_use_held | g_ss_use_tapped, pad = g_ss_pad_held | g_ss_pad_tapped;
+  g_ss_use_tapped = g_ss_pad_tapped = 0;
+  return pad | (main_module_index == 7 || main_module_index == 9 ? bits : 0);
 }
 
 void SS_AssignSlotX(int slot) {

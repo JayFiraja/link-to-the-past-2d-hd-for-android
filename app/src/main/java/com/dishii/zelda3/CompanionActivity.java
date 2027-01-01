@@ -48,7 +48,7 @@ public class CompanionActivity extends Activity {
                     | android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                     | android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                     | android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
-            minimap = new MinimapView(this);
+            minimap = new MinimapView(this, true);
             setContentView(minimap);
         } catch (Throwable e) {
             // shares the game's process, so dying here would take the game

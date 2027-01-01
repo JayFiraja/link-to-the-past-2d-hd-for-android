@@ -11,6 +11,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.view.Display;
+import android.view.ViewGroup;
 import android.widget.Toast;
 import java.io.File;
 import java.io.IOException;
@@ -25,6 +26,7 @@ public class MainActivity extends SDLActivity {
 
     private SecondScreenPresentation secondScreen;
     private DisplayManager displayManager;
+    private OneScreenOverlay overlay;  // buttons and map over the game while there is no second screen
     // True while we've deliberately dismissed the presentation because the
     // activity left the foreground; tells the dismiss-recovery logic not to
     // re-show it until onStart.
@@ -160,6 +162,7 @@ public class MainActivity extends SDLActivity {
             // so when the game itself runs on a secondary display (SecondScreenSwap)
             // the companion UI is hosted by a plain activity there instead.
             if (display.getDisplayId() == Display.DEFAULT_DISPLAY) {
+                hideOverlay();
                 startCompanionActivity(display.getDisplayId());
                 return;
             }
@@ -185,6 +188,7 @@ public class MainActivity extends SDLActivity {
                     }
                 });
                 secondScreen.show();
+                hideOverlay();
                 Log.i(TAG, "Showing second screen on display " + display.getDisplayId()
                         + " (" + display.getName() + ")");
             } catch (RuntimeException e) {
@@ -197,6 +201,22 @@ public class MainActivity extends SDLActivity {
             }
             return;
         }
+        showOverlay();
+    }
+
+    private void showOverlay() {
+        if (overlay != null || !(getContentView() instanceof ViewGroup)) return;
+        overlay = new OneScreenOverlay(this);
+        ((ViewGroup) getContentView()).addView(overlay, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        Log.i(TAG, "No second screen, map and buttons are over the game");
+    }
+
+    private void hideOverlay() {
+        if (overlay == null) return;
+        overlay.release();
+        ((ViewGroup) overlay.getParent()).removeView(overlay);
+        overlay = null;
     }
 
     private void dismissSecondScreen() {
@@ -242,6 +262,7 @@ public class MainActivity extends SDLActivity {
     @Override
     protected void onStop() {
         secondScreenHidden = true;
+        if (overlay != null) overlay.release();
         dismissSecondScreen();
         super.onStop();
     }
