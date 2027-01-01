@@ -1079,6 +1079,8 @@ static int AddWeapons(Hd2dScene *s) {
     w->shots[k].kind = kind, w->shots[k].x = x, w->shots[k].y = y, w->shots[k].z = z;
   }
   const bool sword = Hd2d_Shows(kHd2dFx_Sword);
+  w->metal = sword && link_sword_type >= 1 && link_sword_type <= 4 ? link_sword_type : 0;
+  w->glint = button_b_frames >= 1 && button_b_frames < 9 ? (button_b_frames - 1) / 6.0f : button_b_frames == 9 ? (frame_counter & 63) / 20.0f - 0.2f : -1;
   if (sword && button_b_frames == 9 && link_spin_attack_step_counter > 4 && link_sword_type >= 1 && link_sword_type <= 4) {
     static const int8 kTipX[4] = { 8, 8, -9, 24 }, kTipY[4] = { 2, 35, 22, 22 };
     const int d = link_direction_facing >> 1 & 3;

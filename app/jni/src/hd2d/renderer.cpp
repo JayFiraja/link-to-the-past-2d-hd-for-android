@@ -417,6 +417,10 @@ public:
 private:
   void Init();
   void UploadSprites(const Hd2dScene &s, const Mat4 &vp, int width, int height);
+  // Looks where the blade of Link's sword is in this picture and which light falls on it.
+  void FindBlade(const Hd2dScene &s);
+  // The colour of its metal at a place on the map.
+  uint32_t Metal(const Hd2dScene &s, float x, float y) const;
   void UploadHud(const Hd2dScene &s);
   void UploadCover(const Hd2dScene &s);
   void DrawGeometry(const Shader &sh);
@@ -490,6 +494,9 @@ private:
   struct Scorch { float x, z, r, heat; bool frost = false; };
   struct Shot { int kind = 0; float x = 0, y = 0, z = 0; } shot_[kHd2dShots], foe_[16];
   int hit_[17] = {};
+  // The blade of Link's sword in the picture: its middle as seen from his feet, its direction, its ends along that and the fire next to it.
+  struct Blade { int metal = 0; float x = 0, y = 0, ax = 1, ay = 0, from = 99, to = -99, fire = 0, fire_x = 0, fire_y = 0, fire_colour[3] = {}, fade[3] = { 1, 1, 1 }; } blade_;
+  int star_ = 0;  // counts the sparks since the sword is charged
   float charge_ = 0, haze_ = 0;  // haze_: how thick the smoke is that the lights shine through
   float dazzled_ = 0;            // next to a blast the day looks darker for a moment
   bool grand_ = false;           // a medallion, not only a weapon
@@ -633,6 +640,96 @@ void Renderer::Init() {
   NoColorDrawBuffer(), glReadBuffer(GL_NONE);
 }
 
+// The eight pixels of a part's drawing around one of its places, as the game stores them.
+static const uint16_t *TileRow(const Hd2dScene &s, const Hd2dPart &p, int sx, int sy) {
+  const int tile = (((p.tile >> 4) + (sy >> 3)) & 15) << 4 | ((p.tile + (sx >> 3)) & 15);
+  return &s.vram[(p.addr + tile * 16 + (sy & 7)) & 0x7fff];
+}
+
+// Which colour of its palette a pixel of a part has, 0: none.
+static int ColourOf(const Hd2dScene &s, const Hd2dPart &p, int x, int y) {
+  const int sx = p.flip_x ? p.size - 1 - x : x, sy = p.flip_y ? p.size - 1 - y : y, k = 7 - (sx & 7);
+  const uint16_t *a = TileRow(s, p, sx, sy);
+  return (a[0] >> k & 1) | (a[0] >> (k + 8) & 1) << 1 | (a[8] >> k & 1) << 2 | (a[8] >> (k + 8) & 1) << 3;
+}
+
+// The pixels of Link's sword. Only its blade has these three colours of this palette.
+const int kBladePalette = 13, kBladeFirst = 9, kBladeLast = 11;
+static bool IsBlade(const Hd2dPart &p, int colour) {
+  return p.palette == kBladePalette && colour >= kBladeFirst && colour <= kBladeLast && p.figure >= 0 && p.figure / 32 % 8 == kHd2dOwner_Link && p.stone < 0;
+}
+
+void Renderer::FindBlade(const Hd2dScene &s) {
+  blade_ = {};
+  if (!s.weapons.metal) return;
+  struct Spot { float x, y; };
+  static std::vector<Spot> spots;
+  spots.clear();
+  for (int i = 0; i < s.num_parts; i++) {
+    const Hd2dPart &p = s.parts[i];
+    for (int y = p.hidden; y < p.size && p.palette == kBladePalette; y++)
+      for (int x = 0; x < p.size; x++)
+        if (IsBlade(p, ColourOf(s, p, x, y))) spots.push_back({ p.x + x - s.focus_x, p.y + y - s.focus_y });
+  }
+  if (spots.size() < 4) return;
+  for (const Spot &q : spots) blade_.x += q.x / spots.size(), blade_.y += q.y / spots.size();
+  float xx = 0, xy = 0, yy = 0;
+  for (Spot &q : spots) q.x -= blade_.x, q.y -= blade_.y, xx += q.x * q.x, xy += q.x * q.y, yy += q.y * q.y;
+  const float turn = 0.5f * std::atan2(2 * xy, xx - yy);
+  blade_.ax = std::cos(turn), blade_.ay = std::sin(turn);
+  if (blade_.ax * blade_.x + blade_.ay * (blade_.y + 10) < 0) blade_.ax = -blade_.ax, blade_.ay = -blade_.ay;  // it points away from him
+  for (const Spot &q : spots) {
+    const float along = q.x * blade_.ax + q.y * blade_.ay;
+    blade_.from = std::min(blade_.from, along), blade_.to = std::max(blade_.to, along);
+  }
+  // When the game fades or flashes the colours of the blade, its metal follows.
+  for (int k = 0; k < 3; k++) {
+    int now = 0, full = 0;
+    for (int c = kBladeFirst; c <= kBladeLast; c++) {
+      const int at = kBladePalette * 16 + c;
+      now += s.cgram[at] >> 5 * k & 31, full += s.full_colours[at] >> 5 * k & 31;
+    }
+    blade_.fade[k] = full ? now / (float)full : 1;
+  }
+  blade_.metal = s.weapons.metal;
+  // What burns close by is mirrored on the side that faces it.
+  const float h = terrain_.GroundAt(s.focus_x, s.focus_y, s.below);
+  for (int k = 0; k < num_lamps_; k++) {
+    const float dx = lamp_[k][0] - s.focus_x, dz = lamp_[k][2] - s.focus_y - h, far = std::hypot(dx, dz);
+    const float strong = std::min(1.5f * (1 - far / lamp_[k][3]), 1.0f);
+    const float most = std::max(std::max(lamp_colour_[k][0], lamp_colour_[k][1]), lamp_colour_[k][2]);
+    if (strong <= blade_.fire || most < 0.05f) continue;
+    blade_.fire = strong, blade_.fire_x = dx / std::max(far, 1.0f), blade_.fire_y = dz / std::max(far, 1.0f);
+    for (int c = 0; c < 3; c++) blade_.fire_colour[c] = lamp_colour_[k][c] / most;
+  }
+}
+
+uint32_t Renderer::Metal(const Hd2dScene &s, float x, float y) const {
+  // Dark core, body, light side, edge and gleam: plain steel, the Master Sword, the tempered and the golden one.
+  static const uint8_t kRamp[4][5][3] = {
+    { { 70, 80, 98 }, { 122, 136, 156 }, { 176, 190, 206 }, { 222, 232, 242 }, { 255, 255, 255 } },
+    { { 38, 68, 150 }, { 82, 130, 216 }, { 148, 194, 250 }, { 214, 236, 255 }, { 255, 255, 255 } },
+    { { 124, 34, 22 }, { 206, 78, 34 }, { 250, 142, 62 }, { 255, 206, 134 }, { 255, 250, 226 } },
+    { { 132, 84, 14 }, { 212, 154, 30 }, { 252, 206, 72 }, { 255, 238, 150 }, { 255, 255, 236 } },
+  };
+  const float dx = x - s.focus_x - blade_.x, dy = y - s.focus_y - blade_.y;
+  const float along = dx * blade_.ax + dy * blade_.ay, across = dy * blade_.ax - dx * blade_.ay;
+  const float facing = 0.45f * blade_.ay - 0.89f * blade_.ax;  // the light comes from the upper left
+  const float at = (along - blade_.from) / std::max(blade_.to - blade_.from, 1.0f), gleam = std::fabs(at - s.weapons.glint);
+  float tone = 1.5f + across * (facing < 0 ? -1 : 1) * (0.5f + 0.6f * std::fabs(facing)) + 0.5f * at;
+  if (s.weapons.glint >= 0) tone += gleam < 0.10f ? 3 : gleam < 0.22f ? 1 : 0;
+  const int step = std::min(std::max((int)std::floor(tone + 0.5f), 0), 4);
+  const uint8_t *c = kRamp[blade_.metal - 1][step];
+  const float side = across * (blade_.fire_y * blade_.ax - blade_.fire_x * blade_.ay);
+  const float warm = blade_.fire <= 0 ? 0 : std::floor(blade_.fire * (side > 0.3f ? 0.5f : 0.1f) * 4 + 0.5f) / 4;
+  uint32_t out = 0xff000000u;
+  for (int k = 0; k < 3; k++) {
+    const float lit = c[k] * (1 - warm) + (50 + 0.85f * c[k]) * blade_.fire_colour[k] * warm;
+    out |= (uint32_t)std::min(lit * blade_.fade[k], 255.0f) << 8 * k;
+  }
+  return out;
+}
+
 void Renderer::UploadSprites(const Hd2dScene &s, const Mat4 &vp, int width, int height) {
   // Screen pixels per pixel of a figure, a whole number.
   const float scale = std::max(std::round(height / (2 * kTanHalfFov * kDistance)), 1.0f);
@@ -640,6 +737,7 @@ void Renderer::UploadSprites(const Hd2dScene &s, const Mat4 &vp, int width, int 
   static uint32_t px[256 * (kHd2dMaxParts + kHd2dMaxStones * 4 + 64 + 192 + 64)];
   memset(px, 0, tw * th * sizeof(px[0]));
   std::vector<Vertex> v, ghosts, shades, cloak;
+  FindBlade(s);
   // Below the cape all pieces of Link are one picture, else each would have a rim of its own.
   auto under_cape = [&](const Hd2dPart &p) { return (s.caped || cloak_ > 0) && !s.warp && p.stone < 0 && !p.flat && p.figure >= 0 && p.figure / 32 % 8 == kHd2dOwner_Link; };
   float cape_x = 1e9f, cape_y = 1e9f;
@@ -697,7 +795,7 @@ void Renderer::UploadSprites(const Hd2dScene &s, const Mat4 &vp, int width, int 
       for (int y = q.size - 1; y >= q.hidden && q.y + y + 1 > low; y--) {
         const int sy = q.flip_y ? q.size - 1 - y : y;
         for (int sx = 0; sx < q.size; sx += 8) {
-          const uint16_t *a = &s.vram[(q.addr + ((((q.tile >> 4) + (sy >> 3)) & 15) << 4 | ((q.tile + (sx >> 3)) & 15)) * 16 + (sy & 7)) & 0x7fff];
+          const uint16_t *a = TileRow(s, q, sx, sy);
           if (a[0] | a[8]) low = q.y + y + 1;
         }
       }
@@ -761,13 +859,8 @@ void Renderer::UploadSprites(const Hd2dScene &s, const Mat4 &vp, int width, int 
     }
     const uint16_t *pal = s.cgram + p.palette * 16;
     for (int y = p.hidden; y < p.size; y++) {
-      int sy = p.flip_y ? p.size - 1 - y : y;
       for (int x = 0; x < p.size; x++) {
-        int sx = p.flip_x ? p.size - 1 - x : x;
-        int tile = (((p.tile >> 4) + (sy >> 3)) & 15) << 4 | ((p.tile + (sx >> 3)) & 15);
-        const uint16_t *a = &s.vram[(p.addr + tile * 16 + (sy & 7)) & 0x7fff];
-        int k = 7 - (sx & 7);
-        int c = (a[0] >> k & 1) | (a[0] >> (k + 8) & 1) << 1 | (a[8] >> k & 1) << 2 | (a[8] >> (k + 8) & 1) << 3;
+        const int c = ColourOf(s, p, x, y);
         uint32_t &d = px[(oy + y) * tw + ox + x];
         if (!c || d || (veil[i] && p.veil[y] >> x & 1)) continue;  // the first of two pieces is in front
         uint16_t colour = pal[c];
@@ -780,7 +873,7 @@ void Renderer::UploadSprites(const Hd2dScene &s, const Mat4 &vp, int width, int 
             colour = std::min((colour & 31) + (with & 31), 31) | std::min((colour >> 5 & 31) + (with >> 5 & 31), 31) << 5 | std::min((colour >> 10 & 31) + (with >> 10 & 31), 31) << 10;
           }
         }
-        d = Rgba(colour);
+        d = blade_.metal && IsBlade(p, c) ? Metal(s, p.x + x, p.y + y) : Rgba(colour);
       }
     }
     if (const int c = num_lamps_ || keys_on_ || s.lamp ? cast_of(p) : -1; c >= 0) {
@@ -1427,6 +1520,11 @@ void Renderer::Weapons(const Hd2dScene &s, bool on, bool tick) {
   const float charge = on ? w.charge : 0;
   if (charge > 0 && tick) effects_.Burst(terrain_, w.x, w.y, w.z, charge < 1 ? 2 + (int)(3 * charge) : 2, 5, blade);
   if (charge >= 1 && charge_ < 1) effects_.Burst(terrain_, w.x, w.y, w.z, 16, 8, blade, 0.6f), ring(s.focus_x, s.focus_y, 100, 0.40f, blade);
+  if (charge < 1) star_ = 0;
+  if (charge >= 1 && tick && star_++ % 16 == 0) {  // a star twinkles at the tip of the charged blade
+    static const int8_t kStar[][2] = { { 0, 0 }, { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 }, { 3, 0 }, { -3, 0 }, { 0, 3 }, { 0, -3 }, { 5, 0 }, { -5, 0 }, { 0, 5 }, { 0, -5 } };
+    for (const auto &d : kStar) effects_.Trail(w.x + d[0], s.focus_y, terrain_.GroundAt(s.focus_x, s.focus_y, s.below), s.focus_y - (w.y - w.z) + d[1], blade * 0.5f + Vec3{ 0.5f, 0.5f, 0.5f });
+  }
   charge_ = charge;
 }
 
