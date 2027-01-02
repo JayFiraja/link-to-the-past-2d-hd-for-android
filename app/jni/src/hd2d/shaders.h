@@ -125,6 +125,21 @@ uniform vec4 uCast[12]; uniform float uCastTop;  // figures: feet (x, height, z)
 )" HD2D_KEYS_GLSL R"(
 uniform int uKeyCasts[4]; uniform vec4 uWave[4], uScorch[12]; uniform int uScorches, uWaves; uniform vec3 uWaveColour[4]; uniform vec4 uBurnt;  // rings of light that run outwards, ground that still glows
 uniform sampler2D uCover; uniform vec2 uCoverAt; uniform float uCoverMix, uCoverFigures, uCoverBehind, uRain; uniform vec3 uCoverFixed, uNight;  // leaf shadows, fog, rain
+#ifdef PLAIN_ROOM  // none of this happens there, see Renderer::PlainRoom: so the compiler leaves it all out
+#define uRefine 0
+#define uFarSky vec4(0, 0, 0, -1e6)
+#define uWet 0.0
+#define uRain 0.0
+#define uGloom 0.0
+#define uMeadow 0.0
+#define uAir 0.0
+#define uRealm 0.0
+#define uPeak 0.0
+#define uPanes 0
+#define uKeys 0
+#define uScorches 0
+#define uWaves 0
+#endif
 
 vec2 uvX, uvY; vec3 lightX, lightY, worldX, worldY;  // taken before anything is discarded: afterwards they are wrong at the edges of holes
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -324,17 +339,19 @@ void main() {
       if (card > 0.5 && all(lessThan(abs(t.rgb - uGrass), vec3(0.03)))) discard;  // lawn painted around a bush
     } else {
       if (mat < 0.03 && t.a > 0.9 && t.a < 0.998) discard;  // beyond a diagonal wall
-      // Bare grass is a single colour in the original. Give it some pixel sized life.
-      vec2 g = floor(world.xz);
-      float v = 0.90 + 0.13 * hash(g) + 0.24 * (noise(world.xz / 23.0) - 0.5) + 0.12 * (noise(world.xz / 6.0) - 0.5);
-      float blade = step(0.965, hash(floor(world.xz / vec2(1.0, 3.0)) + 7.0));
-      vec3 grass = uFilters > 0.5 ? uGrass * v * (1.0 + 0.16 * blade) : uGrass;
-      if (uCoverBehind > 0.5 && t.a < 0.99) {
-        vec4 below = texelFetch(uCover, ivec2(floor(spot + 0.01) + uCoverAt) & 511, 0);
-        grass = min(uGrass + (below.a > 0.5 ? below.rgb : uCoverFixed), vec3(1));
-        if (spot.y < uFarSky.w) t = vec4(t.rgb / max(t.a, 0.01), 1);  // the edge of the pyramid, the rest was left out above
+      if (t.a < 0.9995) {  // where the drawing covers the ground, as everywhere in rooms, nobody sees the grass
+        // Bare grass is a single colour in the original. Give it some pixel sized life.
+        vec2 g = floor(world.xz);
+        float v = 0.90 + 0.13 * hash(g) + 0.24 * (noise(world.xz / 23.0) - 0.5) + 0.12 * (noise(world.xz / 6.0) - 0.5);
+        float blade = step(0.965, hash(floor(world.xz / vec2(1.0, 3.0)) + 7.0));
+        vec3 grass = uFilters > 0.5 ? uGrass * v * (1.0 + 0.16 * blade) : uGrass;
+        if (uCoverBehind > 0.5 && t.a < 0.99) {
+          vec4 below = texelFetch(uCover, ivec2(floor(spot + 0.01) + uCoverAt) & 511, 0);
+          grass = min(uGrass + (below.a > 0.5 ? below.rgb : uCoverFixed), vec3(1));
+          if (spot.y < uFarSky.w) t = vec4(t.rgb / max(t.a, 0.01), 1);  // the edge of the pyramid, the rest was left out above
+        }
+        t.rgb = t.rgb + grass * (1.0 - t.a);
       }
-      t.rgb = t.rgb + grass * (1.0 - t.a);
     }
   }
   // Over the southern walls the pattern fades in smoothly from their upper edge downwards. Around Link both are nearly gone.
@@ -574,7 +591,8 @@ void main() {
   }
   float ndl = max(dot(n, uSunDir), 0.0);
   if (mat > 1.5 && mat < 2.1) ndl = 0.62;     // figures are flat cards: light them evenly
-  float s = mat > 0.1 && mat < 0.4 ? 1.0 : mix(0.72, shadow(), uSunPower);  // nothing casts a shadow on the pattern around a room
+  bool sunny = uSunPower > 0.0 && (gloss > 0.0 || (ndl > 0.0 && !lamplit));  // else a shadow changes nothing
+  float s = mat > 0.1 && mat < 0.4 ? 1.0 : mix(0.72, sunny ? shadow() : 1.0, uSunPower);  // nothing casts a shadow on the pattern around a room
   vec3 light = uSunColor * ndl * s + mix(uBounceColor, uSkyColor, n.y * 0.5 + 0.5);
   if (lamplit || (mat > 2.06 && mat < 2.1)) light = vec3(1.25);
   vec3 c = albedo * light * ambient + glow * 1.15 + gloss * uSunColor * (0.3 + 0.7 * s);
