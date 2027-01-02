@@ -5453,10 +5453,7 @@ Terrain::Way Terrain::DoorAt(float wx, float wy, float *edge) const {
 
 bool Terrain::InWall(float wx, float wy) const {
   const int x = (int)std::floor((wx - x0_) / kCell), y = (int)std::floor((wy - 6 - y0_) / kCell);
-  if (!room_ || ground_.empty() || (x >= 0 && y >= 0 && x < w_ && y < h_ && room_door_[I(x, y)] == 0)) return false;
-  float edge;
-  const Way way = DoorAt(wx, wy, &edge);
-  return way != kWest && way != kEast;
+  return room_ && !ground_.empty() && !(x >= 0 && y >= 0 && x < w_ && y < h_ && room_door_[I(x, y)] == 0);
 }
 
 float Terrain::LadderFront(float wx, float wy) const {

@@ -3,7 +3,7 @@
 > **Fork for the Retroid Pocket Duo.** This fork of [ocarina-of-code/link-to-the-past-2d-hd-for-android](https://github.com/ocarina-of-code/link-to-the-past-2d-hd-for-android) adds fixes and support for the Retroid Pocket Duo. All credit for the port and the remaster stays with the authors in [CREDITS.md](CREDITS.md).
 >
 > - **CRT TOP SCREEN** on the lower display now works in the 3D view, where it had no effect. It switches the same filter as **L3 > Picture Filters > Tube (CRT)**.
-> - Link no longer shows through or on top of walls on stairs and in north and south doors.
+> - Link and whoever follows him no longer show through or on top of walls on stairs and in doors. A doorway now throws its shadow on them in steps.
 > - **SWAP AB AND XY** on the lower display matches the printed buttons when the handheld is in its Xbox button mode. **REMAP BUTTONS** changes single buttons.
 > - The equipped item slots on the lower display are bigger. Tap or hold one to use its item, and drag items from the ITEMS screen onto a slot to equip them.
 > - **HAIR COLOUR** on the lower display changes Link's pink hair, with presets and sliders.
