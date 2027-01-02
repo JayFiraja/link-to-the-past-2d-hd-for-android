@@ -163,6 +163,8 @@ typedef struct Hd2dWeapons {
   float x, y, z;           // its tip while it is
   uint32_t colour;         // of its light
   float mid_x, mid_y;      // what the spinning blade turns around
+  int metal;               // 1 to 4: the sword whose blade is drawn as metal, 0: as in the original
+  float glint;             // where a gleam runs along it, 0 at the hilt to 1 at the tip, below 0: nowhere
 } Hd2dWeapons;
 
 typedef struct Hd2dScene {

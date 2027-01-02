@@ -7,6 +7,7 @@
 > - **SWAP AB AND XY** on the lower display matches the printed buttons when the handheld is in its Xbox button mode. **REMAP BUTTONS** changes single buttons.
 > - The equipped item slots on the lower display are bigger. Tap or hold one to use its item, and drag items from the ITEMS screen onto a slot to equip them.
 > - **HAIR COLOUR** on the lower display changes Link's pink hair, with presets and sliders.
+> - Link's sword is drawn as metal, with its own look for each of the four swords. Turn it off with the SWORD effect.
 > - The right stick turns the camera up to 45 degrees to each side and tilts it. It swings back when released, unless **KEEP CAMERA OFFSET** is on.
 > - Devices with a single screen get a **MAP** button that opens the map, items and settings of the lower display over the paused game, and on-screen buttons while no gamepad is connected. Tried on the Retroid Pocket Duo with its second display ignored, not yet on a device that has only one.
 > - The system bars no longer stay on the screen after leaving the game and coming back.
