@@ -122,6 +122,9 @@ static SDL_VideoDevice *Android_CreateDevice(void)
     device->DestroyWindow = Android_DestroyWindow;
     device->GetWindowWMInfo = Android_GetWindowWMInfo;
 
+    /* Android can lose the request to hide the system bars when it comes right after one to show them */
+    device->quirk_flags = VIDEO_DEVICE_QUIRK_DISABLE_UNSET_FULLSCREEN_ON_MINIMIZE;
+
     device->free = Android_DeleteDevice;
 
     /* GL pointers */
