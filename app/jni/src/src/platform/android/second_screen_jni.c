@@ -15,7 +15,7 @@ void SS_EquipSlot(int slot); void SS_SetWidescreen(bool on); bool SS_IsWidescree
 void SS_SetCrtFilter(bool on); bool SS_IsCrtFilter(void); void SS_SetKeepLook(bool on); bool SS_IsKeepLook(void);
 void SS_SetHudHidden(bool hide); bool SS_IsHudHidden(void); void SS_ArmButtonCapture(bool arm);
 int SS_GetCapturedButton(void); void SS_GetGamepadControls(int *out); void SS_SetGamepadControls(const int *in);
-int SS_GetEquippedSlotX(void); void SS_AssignSlotX(int slot); void SS_UseItem(bool x_item, bool down); void SS_SetHairColor(int rgb); int SS_GetHairColor(bool own);
+int SS_GetEquippedSlotX(void); void SS_AssignSlotX(int slot); void SS_UseItem(bool x_item, bool down); void SS_SetPad(int bits); void SS_SetHold(bool hold); void SS_SetHairColor(int rgb); int SS_GetHairColor(bool own);
 uint32 SS_GetFeatures(void); void SS_SetFeature(unsigned mask, bool on);
 bool SS_GetIndoorExit(int *out);
 void SS_SaveLoadState(bool save); void SS_SetAutosave(bool on); void SS_SetSwapFaceButtons(bool on);
@@ -109,6 +109,8 @@ JNIEXPORT jint JNICALL Java_com_dishii_zelda3_GameState_getDungeonLayout(JNIEnv 
 JNIEXPORT void JNICALL Java_com_dishii_zelda3_GameState_equipSlot(JNIEnv *env, jclass clazz, jint slot) { SS_EquipSlot(slot); }
 JNIEXPORT void JNICALL Java_com_dishii_zelda3_GameState_assignSlotX(JNIEnv *env, jclass clazz, jint slot) { SS_AssignSlotX(slot); }
 JNIEXPORT void JNICALL Java_com_dishii_zelda3_GameState_useItem(JNIEnv *env, jclass clazz, jboolean x_item, jboolean down) { SS_UseItem(x_item, down); }
+JNIEXPORT void JNICALL Java_com_dishii_zelda3_GameState_setPad(JNIEnv *env, jclass clazz, jint bits) { SS_SetPad(bits); }
+JNIEXPORT void JNICALL Java_com_dishii_zelda3_GameState_setHold(JNIEnv *env, jclass clazz, jboolean hold) { SS_SetHold(hold); }
 JNIEXPORT void JNICALL Java_com_dishii_zelda3_GameState_setHairColor(JNIEnv *env, jclass clazz, jint rgb) { SS_SetHairColor(rgb); }
 JNIEXPORT jint JNICALL Java_com_dishii_zelda3_GameState_getHairColor(JNIEnv *env, jclass clazz, jboolean own) { return SS_GetHairColor(own); }
 JNIEXPORT void JNICALL Java_com_dishii_zelda3_GameState_setWidescreen(JNIEnv *env, jclass clazz, jboolean on) { SS_SetWidescreen(on); }

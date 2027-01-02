@@ -45,7 +45,7 @@ public class SecondScreenPresentation extends Presentation {
                     | android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
         }
         setCancelable(false);
-        minimap = new MinimapView(getContext());
+        minimap = new MinimapView(getContext(), true);
         setContentView(minimap);
     }
 
