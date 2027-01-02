@@ -10,6 +10,7 @@
 > - The right stick turns the camera up to 45 degrees to each side and tilts it. It swings back when released, unless **KEEP CAMERA OFFSET** is on.
 > - Devices with a single screen get a **MAP** button that opens the map, items and settings of the lower display over the paused game, and on-screen buttons while no gamepad is connected. Tried on the Retroid Pocket Duo with its second display ignored, not yet on a device that has only one.
 > - The system bars no longer stay on the screen after leaving the game and coming back.
+> - Walking from one area into the next is one even camera move. It used to freeze, leap and creep back.
 > - `./gradlew -PdevBuild :app:assembleDebug` builds "Zelda 2D-HD Dev" (`com.ooc.zelda3hd2d.dev`), which installs beside the public app.
 >
 > **Status:** work in progress. The CRT toggle was tested on a physical Retroid Pocket Duo in the 3D view: on, off and after a restart. Longer play sessions and performance have not been tested there. The hardware results below are the upstream author's, from an AYN Thor Pro.

@@ -34,8 +34,26 @@ static bool g_in_story;  // the capture of the story before the title is under w
 static uint8 attract_sequence_kept;
 static int g_depth, g_cur_kind, g_cur_index;
 
+// The pieces of Link and his follower on their way into the next area. There the 2D picture leaves him behind for a
+// moment, and with him the pieces that lie beyond its border. Here they are seen from a view with him in the middle.
+static struct { OamEnt oam[128]; uint8 ext[128], kind[128]; int x, y; } g_whole;
+
+void Hd2d_DrawWhole(int owner, void (*draw)(void)) {
+  static uint8 ram[0x20000];
+  if (main_module_index != 9 || player_is_indoors || submodule_index < 1 || submodule_index > 22 || (submodule_index > 8 && submodule_index < 13) || link_cape_mode) return;
+  memcpy(ram, g_ram, sizeof(ram));
+  const OamEnt *before = (const OamEnt *)(ram + ((uint8 *)oam_buf - g_ram));
+  g_whole.x = (int16)(link_x_coord - 0x78), g_whole.y = (int16)(link_y_coord - 0x70);
+  BG2HOFS_copy2 = g_whole.x, BG2VOFS_copy2 = g_whole.y;
+  draw();
+  for (int i = 0; i < 128; i++)
+    if (memcmp(&before[i], &oam_buf[i], sizeof(OamEnt)) != 0)
+      g_whole.oam[i] = oam_buf[i], g_whole.ext[i] = bytewise_extended_oam[i], g_whole.kind[i] = owner, g_owner[i] = (Owner){ owner, 0 };
+  memcpy(g_ram, ram, sizeof(ram));
+}
+
 void Hd2d_BeginFrame(void) {
-  memset(g_owner, 0, sizeof(g_owner));
+  memset(g_owner, 0, sizeof(g_owner)), memset(g_whole.kind, 0, sizeof(g_whole.kind));
   g_depth = 0;
 }
 
@@ -1315,7 +1333,9 @@ static void CaptureSprites(Hd2dScene *s, int only, int without) {
         s->stones[stone_of[k]].x = box[kHd2dOwner_Sprite][k].left, s->stones[stone_of[k]].y = box[kHd2dOwner_Sprite][k].top;
     for (int i = 0; i < 128; i++) {
       const bool caped = g_cape_first >= 0 && i >= g_cape_first && i < g_cape_first + kLinkPieces && g_owner[i].kind == kHd2dOwner_Link;
-      const OamEnt *o = caped ? &g_cape_oam[i - g_cape_first] : &oam_buf[i];
+      const bool whole = g_whole.kind[i] && g_whole.kind[i] == g_owner[i].kind;
+      const OamEnt *o = whole ? &g_whole.oam[i] : caped ? &g_cape_oam[i - g_cape_first] : &oam_buf[i];
+      const int sx = whole ? g_whole.x : (int16)BG2HOFS_copy2, sy = whole ? g_whole.y : (int16)BG2VOFS_copy2;
       const bool is_sprite = g_owner[i].kind == kHd2dOwner_Sprite;
       if (only >= 0 ? !is_sprite || g_owner[i].index != only : is_sprite && without >> g_owner[i].index & 1) continue;
       if (is_sprite && crown == (g_owner[i].index & 15)) continue;
@@ -1336,7 +1356,7 @@ static void CaptureSprites(Hd2dScene *s, int only, int without) {
       if (ow.kind == kHd2dOwner_Ancilla && ancilla_type[ow.index] == 0x3c && button_b_frames < 9 && AnyShade()) continue;
       const bool hook = ow.kind == kHd2dOwner_Ancilla && ancilla_type[ow.index] == 0x1f;
       if (ow.kind == kHd2dOwner_Ancilla && IsHeldByLink(ow.index)) ow = (Owner){ kHd2dOwner_Link, 0 };
-      int ext = caped ? g_cape_ext[i - g_cape_first] : bytewise_extended_oam[i];
+      int ext = whole ? g_whole.ext[i] : caped ? g_cape_ext[i - g_cape_first] : bytewise_extended_oam[i];
       int size = ext & 2 ? 16 : 8;
       int x = o->x | (ext & 1) << 8, y = o->y;
       if (x >= right) x -= 512;
@@ -1670,6 +1690,7 @@ static void AddSpellLights(Hd2dScene *s) {
 enum { kHomes = 0x1000, kRam = 0x20000 };
 static uint8 g_ram_copy[kRam];
 static Owner g_owner_copy[128];
+static uint8 g_whole_copy[128];
 static bool g_far_on;
 static Hd2dRect g_seen;
 
@@ -1886,7 +1907,7 @@ static int CaptureFar(Hd2dScene *s) {
       if (l) x = l->vars[1] | l->vars[3] << 8, y = l->vars[0] | l->vars[2] << 8;
       if (!IsSeen(x, y)) continue;
     }
-    if (!copied) memcpy(g_ram_copy, g_ram, kRam), memcpy(g_owner_copy, g_owner, sizeof(g_owner));
+    if (!copied) memcpy(g_ram_copy, g_ram, kRam), memcpy(g_owner_copy, g_owner, sizeof(g_owner)), memcpy(g_whole_copy, g_whole.kind, sizeof(g_whole_copy));
     copied = true;
     const int before = s->num_parts;
     if (n >= 0) {
@@ -1902,7 +1923,7 @@ static int CaptureFar(Hd2dScene *s) {
       Look(n + 16);
       CaptureSprites(s, n + 16, 0);
     }
-    memcpy(g_ram, g_ram_copy, kRam), memcpy(g_owner, g_owner_copy, sizeof(g_owner));
+    memcpy(g_ram, g_ram_copy, kRam), memcpy(g_owner, g_owner_copy, sizeof(g_owner)), memcpy(g_whole.kind, g_whole_copy, sizeof(g_whole_copy));
     if (n < 0 && s->num_parts > before) done |= 1 << (n + 16);
   }
   return done;
@@ -1955,6 +1976,53 @@ bool Hd2dScene_Available(void) {
                        (module == 20 && attract_sequence >= 2 && attract_sequence <= 4 && attract_state >= 4 && attract_state != 7 && attract_state != 9);
   return (module == 7 || (module == 9 && !player_is_indoors) || between || credits) &&
      ppu->mode == 1 && !ppu->forcedBlank && ((ppu->screenEnabled[0] & 2) || (main_module_index == 18 && submodule_index >= 3));
+}
+
+// How far the game is on Link's way over the border of an area, and where it ends. He gets there in even steps:
+// the game leaves him standing and then takes him along with the picture, eight pixels at a time.
+static void FollowSlide(Hd2dScene *s) {
+  static const uint8 kStarts[4] = { 27, 27, 30, 30 }, kRests[4] = { 0xe0, 8, 0xe0, 0x10 };  // kOverworld_Func6B_Tab2, kOverworld_Func8_tab
+  static Hd2dSlide slide;
+  static int from, rest, end, steps, slows, paces, dir;
+  const int sub = main_module_index != 9 || player_is_indoors ? 0 : submodule_index;
+  if (sub == 13) {  // into the woods or out of them: it turns black, and when it comes back he is there
+    if (!slide.on) slide = (Hd2dSlide){ .on = true, .id = slide.id + 1 };
+    s->slide = slide;
+    return;
+  }
+  if (sub < 1 || sub > 8) {
+    slide.on = s->slide.on = false;
+    return;
+  }
+  const bool across = overworld_screen_transition >= 2;
+  const int at = across ? link_x_coord : link_y_coord;
+  if (!slide.on && (sub < 6 || (sub == 6 && transition_counter < 27))) {
+    dir = overworld_screen_transition & 3;
+    const int way = dir & 1 ? 8 : -8, late = dir == 1 && sub < 5 ? 2 : 0;  // to the south the game begins with two pixels
+    const int view = (int16)(across ? BG2HOFS_copy2 : BG2VOFS_copy2) + late, goal = (int16)(&up_down_scroll_target)[dir];
+    const int left = (goal - view) / way, done = sub == 6 ? transition_counter : 0;
+    if ((goal - view) % 8 == 0 && left > 0 && left <= 64) {
+      steps = left + done, slows = dir & 1 ? 8 : 9, from = at, rest = (at + late + way * IntMax(steps - kStarts[dir] + 1, 0)) & ~7;
+      for (end = rest, paces = 0; (paces == 0 || (end & 0xfe) != kRests[dir]) && paces < 64; paces++) end += way / 4;
+      const int x = overworld_offset_base_x * 8, y = overworld_offset_base_y, size = overworld_area_is_big ? 1024 : 512;
+      const int view_x = across ? goal : (int16)BG2HOFS_copy2, view_y = across ? (int16)BG2VOFS_copy2 : goal - (dir ? 0 : 2);
+      slide = (Hd2dSlide){ true, slide.id + 1, { x, y, x + size, y + size }, view_x + 128, view_y + 112, (across ? end : link_x_coord) + 8, (across ? link_y_coord : end) + 24, (5 + steps + slows + paces) / 60.0f };
+    }
+  }
+  s->slide = slide;
+  if (!slide.on) return;
+  const int walked = sub == 8 ? abs(at - rest) / 2 : 0;
+  const int now = sub < 6 ? sub - 1 : sub == 6 ? 5 + transition_counter : 5 + steps + (sub == 7 ? subsubmodule_index : slows + walked);
+  const float off = from + (end - from) * (float)now / (5 + steps + slows + paces) - at, off_x = across ? off : 0, off_y = across ? 0 : off;
+  s->focus_x += off_x, s->focus_y += off_y;
+  for (int i = 0; i < s->num_parts; i++) {
+    Hd2dPart *p = &s->parts[i];
+    const int kind = p->figure < 0 ? kHd2dOwner_None : p->figure / 32 % 8;
+    if (kind != kHd2dOwner_Link && kind != kHd2dOwner_Follower) continue;
+    p->x += off_x, p->foot_x += off_x, p->y += off_y, p->base_y += off_y, p->foot_y += off_y;
+    if (p->level_x >= 0) p->level_x += off_x, p->level_y += off_y;
+    if (p->cover_y != 0) p->cover_y += off_y;
+  }
 }
 
 static const Hd2dScene *Capture(void) {
@@ -2084,6 +2152,7 @@ static const Hd2dScene *Capture(void) {
     s.deep_in = way == 0 ? y > 12 : way == 2 ? x > 14 : way == 3 ? x < w - 14 : false;  // into one that opens to the south one can look
   }
   s.focus_x = link_x_coord + 8, s.focus_y = link_y_coord + 24 - g_jump_lift, s.below = s.indoors && link_is_on_lower_level;
+  FollowSlide(&s);
   if (getenv("NOHUD")) s.hud_on = false;  // for pictures
   if (g_hd2d_dev_zoom > 1 && s.indoors) s.view_x = s.focus_x = s.x0 + 80 * 8 - 256, s.view_y = s.focus_y = s.y0 + 80 * 8 - 270, s.hud_on = s.cover_on = s.cover_behind = s.dark = false;
   return &s;
