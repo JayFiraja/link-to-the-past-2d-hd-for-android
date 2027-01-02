@@ -8,6 +8,7 @@
 > - The equipped item slots on the lower display are bigger. Tap or hold one to use its item, and drag items from the ITEMS screen onto a slot to equip them.
 > - **HAIR COLOUR** on the lower display changes Link's pink hair, with presets and sliders.
 > - The right stick turns the camera up to 45 degrees to each side and tilts it. It swings back when released, unless **KEEP CAMERA OFFSET** is on.
+> - Walking from one area into the next is one even camera move. It used to freeze, leap and creep back.
 > - `./gradlew -PdevBuild :app:assembleDebug` builds "Zelda 2D-HD Dev" (`com.ooc.zelda3hd2d.dev`), which installs beside the public app.
 >
 > **Status:** work in progress. The CRT toggle was tested on a physical Retroid Pocket Duo in the 3D view: on, off and after a restart. Longer play sessions and performance have not been tested there. The hardware results below are the upstream author's, from an AYN Thor Pro.

@@ -1293,6 +1293,7 @@ void LinkOam_CalculateXOffsetRelativeLink(uint8 x) {  // 8dafc0
 
 
 void LinkOam_Main() {
+  Hd2d_DrawWhole(kHd2dOwner_Link, &LinkOam_MainInner);
   Hd2d_BeginEntity(kHd2dOwner_Link, 0);
   LinkOam_MainInner();
   Hd2d_EndEntity();

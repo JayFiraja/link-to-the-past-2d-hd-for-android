@@ -124,12 +124,15 @@ public:
 
   void SetTint(const Vec3 &t) { tint_ = t; }  // the light of the time of day, on everything that does not shine itself
   void Draw(const Hd2dScene &s, const Terrain &terrain, const Mat4 &vp, const Vec3 &at, float time, float dt, int rw, int rh, bool filters, const float (&area)[4]) {
-    if (s.mood != mood_) {
-      const bool same = (mood_ == kHd2dMood_Graves || mood_ == kHd2dMood_Chapel) && (s.mood == kHd2dMood_Graves || s.mood == kHd2dMood_Chapel);
+    // On the way into the next area what was in the air here fades before the new begins.
+    const bool same = (mood_ == kHd2dMood_Graves || mood_ == kHd2dMood_Chapel) && (s.mood == kHd2dMood_Graves || s.mood == kHd2dMood_Chapel);
+    const bool fades = s.slide.on && s.mood != mood_ && mood_ && !same && strength_ > 0;
+    if (s.mood != mood_ && !fades) {
       if (!same) strength_ = 0, falls_.clear(), steps_.clear(), frogs_.clear();
       mood_ = s.mood, full_ = 1;
     }
-    strength_ = getenv("INSTANT") ? 1 : std::min(strength_ + std::min(dt, 0.05f) / 1.5f, 1.0f);
+    if (fades) strength_ = std::max(strength_ - std::min(dt, 0.05f) / 0.35f, 0.0f);
+    else strength_ = getenv("INSTANT") ? 1 : std::min(strength_ + std::min(dt, 0.05f) / 1.5f, 1.0f);
     if (!mood_) return;
     // When the game fades the picture out or in, they go with it.
     float now = 0, full = 1;
@@ -141,10 +144,10 @@ public:
     terrain_ = &terrain, time_ = time, at_ = at, glow_ = filters ? 2.4f : 1.0f;
     link_ = { s.focus_x, 0, s.focus_y + terrain.GroundAt(s.focus_x, s.focus_y, s.below) };
     link_y_ = s.focus_y;
-    const float left = (float)(s.x0 + kHd2dMargin * 8), top = (float)(s.y0 + kHd2dMargin * 8);
+    const float left = fades ? home_[0] : (float)(s.x0 + kHd2dMargin * 8), top = fades ? home_[1] : (float)(s.y0 + kHd2dMargin * 8);
     grove_ = mood_ >= kHd2dMood_GroveFog;
-    for (int k = 0; k < 4; k++) rect_[k] = area[k];
-    home_[0] = left, home_[1] = top, home_[2] = left + (s.w - 2 * kHd2dMargin) * 8, home_[3] = top + (s.h - 2 * kHd2dMargin) * 8;
+    for (int k = 0; k < 4 && !fades; k++) rect_[k] = area[k];
+    if (!fades) home_[0] = left, home_[1] = top, home_[2] = left + (s.w - 2 * kHd2dMargin) * 8, home_[3] = top + (s.h - 2 * kHd2dMargin) * 8;
     const int palace = mood_ >= kHd2dMood_Palace && mood_ <= kHd2dMood_PalaceLast ? mood_ - kHd2dMood_Palace : -1;
     if (palace >= 0) rect_[0] = at.x - 900, rect_[1] = at.z - 900, rect_[2] = at.x + 900, rect_[3] = at.z + 900;
     dark_ = s.dark;

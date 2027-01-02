@@ -13,6 +13,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <future>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -242,8 +244,10 @@ class MapTexture {
   }
 
 public:
-  // spare: cells below the map, with drawings that are not complete on it
-  void Update(const Hd2dScene &s, const std::vector<SpareCell> &spare, const std::vector<std::array<uint8_t, 64>> &painted) {
+  // Takes over what was painted for the next area. The next Update sends it to the graphics card.
+  void Replace(MapTexture &&next) { next.tex_ = tex_, *this = std::move(next); }
+  // spare: cells below the map, with drawings that are not complete on it. Without show nothing goes to the graphics card yet.
+  void Update(const Hd2dScene &s, const std::vector<SpareCell> &spare, const std::vector<std::array<uint8_t, 64>> &painted, bool show = true) {
     const int spare_h = s.w > 0 ? (int)spare.size() / s.w : 0;
     bool all = s.h + spare_h != rows_ || s.w != w_ || s.h != h_ || s.bg_tile_addr != addr_ || s.x0 != x0_ || s.y0 != y0_;
     if (all) {
@@ -261,7 +265,7 @@ public:
       any |= pal_changed[i];
     }
     memcpy(pal_, s.cgram, sizeof(pal_));
-    if (!any && version_ == s.map_version) return;
+    if (!any && !whole_ && version_ == s.map_version) return;
     version_ = s.map_version;
     if (s.falls) ShoreColours(s);
     int lo = rows_, hi = -1;
@@ -308,12 +312,14 @@ public:
         lo = std::min(lo, y), hi = std::max(hi, y);
       }
     }
-    if (hi < lo) return;
+    whole_ |= all;
+    if (!show || (hi < lo && !whole_)) return;
     drawn_ = true;
     if (!tex_) tex_ = MakeTexture(GL_NEAREST);
     glBindTexture(GL_TEXTURE_2D, tex_);
-    if (all) glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w_ * 8, rows_ * 8, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels_.data());
+    if (whole_) glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w_ * 8, rows_ * 8, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels_.data());
     else glTexSubImage2D(GL_TEXTURE_2D, 0, 0, lo * 8, w_ * 8, (hi - lo + 1) * 8, GL_RGBA, GL_UNSIGNED_BYTE, &pixels_[lo * 8 * w_ * 8]);
+    whole_ = false;
   }
   // The falling water at Zora's waterfall: strands that run down, in the four colours it is drawn with.
   void Flow(const Hd2dScene &s, float time) {
@@ -392,6 +398,7 @@ private:
     }
   }
   int rows_ = 0, w_ = 0, h_ = 0, addr_ = -1, x0_ = 0, y0_ = 0;
+  bool whole_ = false;  // painted anew, and the graphics card does not have it yet
   uint32_t version_ = 0;
   uint16_t chars_[1024 * 16] = {}, pal_[128] = {}, line_[16];
   std::vector<uint32_t> pixels_;
@@ -452,6 +459,22 @@ private:
   MapTexture map_;
   Terrain terrain_;
   uint32_t terrain_version_ = 0;
+  // The next area is built on the side. Until it is done the old one is shown, which reaches far enough beyond its border.
+  struct NextMap {
+    Terrain terrain;
+    MapTexture map;
+    Hd2dScene scene;
+    uint16_t vram[0x8000], cgram[256], full_colours[256];
+    std::future<void> built;  // the last one: it is waited for before the rest goes
+  };
+  std::unique_ptr<NextMap> next_;
+  void BuildNext(const Hd2dScene &s, float leaf_pitch);
+  void ShowTerrain(const Hd2dScene &s, float ground_before);
+  // From one area into the next the camera goes in one sweep, from where it was to where it will rest.
+  struct Pose { float x, y, side, up, dist; } pose_ = {}, glide_from_ = {};
+  float glide_ = 1, glide_seconds_ = 1;  // 0 to 1, how far it has come, and how long all of it takes
+  uint32_t glide_id_ = 0;
+  bool old_map_ = false;     // the next area does not show yet
   GLuint empty_vao_, map_vao_, map_vbo_, spr_vao_, spr_vbo_, mote_vao_, mote_vbo_, rain_vao_, rain_vbo_;
   int spr_count_ = 0, ghosts_ = 0, cloak_count_ = 0, crown_first_ = 0, crown_count_ = 0;  // the last ones are ghosts, and after them Link below the cape
   Shader *cloak_sh_;
@@ -2146,6 +2169,29 @@ GLuint Renderer::PostEffects(int rw, int rh, float aspect, float link_z) {
   return src;
 }
 
+void Renderer::BuildNext(const Hd2dScene &s, float leaf_pitch) {
+  next_ = std::make_unique<NextMap>();
+  NextMap *n = next_.get();
+  memcpy(&n->scene, &s, sizeof(s)), memcpy(n->vram, s.vram, sizeof(n->vram));
+  memcpy(n->cgram, s.cgram, sizeof(n->cgram)), memcpy(n->full_colours, s.full_colours, sizeof(n->full_colours));
+  n->scene.vram = n->vram, n->scene.cgram = n->cgram, n->scene.full_colours = n->full_colours;
+  n->terrain.SetLeafPitch(leaf_pitch);
+  n->built = std::async(std::launch::async, [n] { n->terrain.Build(n->scene), n->map.Update(n->scene, n->terrain.spare(), n->terrain.painted(), false); });
+}
+
+// After terrain_ was built. Another area counts its heights from another level. Nobody shall see that.
+void Renderer::ShowTerrain(const Hd2dScene &s, float ground_before) {
+  terrain_.SetDoor(s.focus_x, s.focus_y, s.door);
+  const float higher = terrain_.GroundAt(s.focus_x, s.focus_y, s.below) - ground_before;
+  smooth_ground_ += higher, link_h_ += higher;
+  const auto &v = terrain_.vertices();
+  glBindBuffer(GL_ARRAY_BUFFER, map_vbo_);
+  glBufferData(GL_ARRAY_BUFFER, v.size() * sizeof(Vertex), v.data(), GL_DYNAMIC_DRAW);
+#ifdef __ANDROID__
+  UpdateFrontBounds(0, (int)v.size()), UpdatePassRuns();
+#endif
+}
+
 bool Renderer::Draw(GLuint flat_tex, int flat_w, int flat_h, GLuint target, int width, int height) {
 #ifdef __ANDROID__
   // Diagnostic-only synchronized timings; never enabled during interactive play.
@@ -2227,7 +2273,18 @@ bool Renderer::Draw(GLuint flat_tex, int flat_w, int flat_h, GLuint target, int 
   glDisable(GL_BLEND), glDisable(GL_CULL_FACE), glDisable(GL_SCISSOR_TEST);
   // The painted leaves of some woods face the camera. They are made again once it has come to rest.
   const bool turned = terrain_.leaves() && std::fabs(terrain_.leaf_pitch() - steady) > 0.001f && g_pitch == steady;
-  if (terrain_version_ != s.map_version || turned) {
+  if (s.slide.on && s.slide.id != glide_id_) {
+    glide_id_ = s.slide.id;
+    if (have_ground_ && !instant_ && !in_land_) glide_ = 0, glide_from_ = pose_, old_map_ = true, glide_seconds_ = s.slide.seconds;
+  }
+  if (old_map_ && !next_ && terrain_version_ != s.map_version) terrain_version_ = s.map_version, BuildNext(s, steady);
+  if (old_map_ && (!s.slide.on || (next_ && (glide_ > 0.5f || next_->built.wait_for(std::chrono::seconds(0)) == std::future_status::ready)))) old_map_ = false;
+  if (!old_map_ && next_) {
+    next_->built.get();
+    const float before = terrain_.GroundAt(s.focus_x, s.focus_y, s.below);
+    std::swap(terrain_, next_->terrain), map_.Replace(std::move(next_->map)), next_.reset();
+    ShowTerrain(s, before);
+  } else if (!old_map_ && (terrain_version_ != s.map_version || turned)) {
     terrain_version_ = s.map_version;
     std::vector<std::pair<int, int>> changed;
     if (!turned && !getenv("FULL") && terrain_.Clear(s, &changed)) {
@@ -2242,24 +2299,17 @@ bool Renderer::Draw(GLuint flat_tex, int flat_w, int flat_h, GLuint target, int 
       UpdatePassRuns();
 #endif
     } else {
-    // Another area counts its heights from another level. Nobody shall see that.
-    float before = terrain_.GroundAt(s.focus_x, s.focus_y, s.below);
+    const float before = terrain_.GroundAt(s.focus_x, s.focus_y, s.below);
     terrain_.SetLeafPitch(steady);
-    terrain_.Build(s), terrain_.SetDoor(s.focus_x, s.focus_y, s.door);
-    before = terrain_.GroundAt(s.focus_x, s.focus_y, s.below) - before;
-    smooth_ground_ += before, link_h_ += before;
-    const auto &v = terrain_.vertices();
-    glBindBuffer(GL_ARRAY_BUFFER, map_vbo_);
-    glBufferData(GL_ARRAY_BUFFER, v.size() * sizeof(Vertex), v.data(), GL_DYNAMIC_DRAW);
-#ifdef __ANDROID__
-    UpdateFrontBounds(0, (int)v.size()), UpdatePassRuns();
-#endif
+    terrain_.Build(s), ShowTerrain(s, before);
     }
   }
   terrain_.SetDoor(s.focus_x, s.focus_y, s.door);
   in_mouth_ = s.in_mouth || s.door, warp_ = s.warp, nowhere_ = s.nowhere;
-  map_.Update(s, terrain_.spare(), terrain_.painted());  // after the terrain, which knows the spare cells
-  map_.Flow(s, time);
+  if (!old_map_) {  // the game has the colours and tiles of the next area already
+    map_.Update(s, terrain_.spare(), terrain_.painted());  // after the terrain, which knows the spare cells
+    map_.Flow(s, time);
+  }
   UploadHud(s);
   if (s.cover_on || s.cover_behind) UploadCover(s);
 
@@ -2273,8 +2323,11 @@ bool Renderer::Draw(GLuint flat_tex, int flat_w, int flat_h, GLuint target, int 
     link_h_ = terrain_.GroundAt(s.focus_x, s.focus_y, s.below);
   }
   // The picture starts and stops a little later than Link. Another place far away is there at once.
-  float view_x = s.view_x, view_y = s.view_y;
-  if (have_ground_ && !instant_ && !in_land_ && g_hd2d_prefs.soft && s.white < 1 && std::hypot(view_x - soft_x_, view_y - soft_y_) < 120) {
+  const Hd2dSlide &slide = s.slide;
+  const bool slides = slide.on && slide.seconds > 0 && !instant_;
+  const float feet_x = slides ? slide.focus_x : s.focus_x, feet_y = slides ? slide.focus_y : s.focus_y;
+  float view_x = slides ? slide.view_x : s.view_x, view_y = slides ? slide.view_y : s.view_y;
+  if (!slides && have_ground_ && !instant_ && !in_land_ && g_hd2d_prefs.soft && s.white < 1 && std::hypot(view_x - soft_x_, view_y - soft_y_) < 120) {
     const float t = 1 - std::exp(-std::min(dt, 0.1f) / 0.11f);
     view_x = soft_x_ + (view_x - soft_x_) * t, view_y = soft_y_ + (view_y - soft_y_) * t;
   }
@@ -2289,19 +2342,22 @@ bool Renderer::Draw(GLuint flat_tex, int flat_w, int flat_h, GLuint target, int 
   float area[4] = { s.x0 + m, s.y0 + m, s.x0 + s.w * 8 - m, s.y0 + s.h * 8 - m };
   if (s.grove && m > 0) area[0] -= 72, area[1] -= 92, area[3] += 14, area[2] = s.x0 + m + 256 + 72;
   if (s.falls && m > 0) area[1] -= 100;  // the king of the Zoras comes up at the very edge
+  if (slides) memcpy(area, slide.area, sizeof(area));
   bool jump = !have_window_ || area[0] > window_[2] + 32 || area[2] < window_[0] - 32 || area[1] > window_[3] + 32 || area[3] < window_[1] - 32;
   if (jump || memcmp(area, window_to_, sizeof(area)) != 0) {
     memcpy(window_from_, jump ? area : window_, sizeof(area)), memcpy(window_to_, area, sizeof(area));
     window_time_ = 0;
   }
-  if (s.white >= 1) window_time_ = 1;  // nobody sees it
+  if (glide_seconds_ > 0) glide_ = std::min(glide_ + std::min(dt, 0.05f) / glide_seconds_, 1.0f);
+  else if (!slide.on) glide_ = 1;  // it only stood still
+  if (s.white >= 1 || glide_ < 1) window_time_ = 1;  // nobody sees it, or the camera knows its way
   window_time_ = std::min(window_time_ + (instant_ ? 1 / 60.0f : dt) / 0.7f, 1.0f);
   for (int i = 0; i < 4; i++)
     window_[i] = window_from_[i] + (window_to_[i] - window_from_[i]) * window_time_ * window_time_ * (3 - 2 * window_time_);
   have_window_ = true;
   float shown[4];  // on the way to the next area both are visible
   for (int i = 0; i < 4; i++)
-    shown[i] = window_time_ >= 1 ? window_[i] : i < 2 ? std::min(window_from_[i], window_to_[i]) : std::max(window_from_[i], window_to_[i]);
+    shown[i] = window_time_ >= 1 && glide_ >= 1 ? window_[i] : i < 2 ? std::min(window_from_[i], window_to_[i]) : std::max(window_from_[i], window_to_[i]);
   if (s.grove) shown[3] += 110;  // the woods in the south are high, their place on the map lies further down
   // It stops as soon as the far corners of the picture reach the border, and Link walks on
   // from the middle to the edge of the picture. The lens moves sideways or
@@ -2329,19 +2385,19 @@ bool Renderer::Draw(GLuint flat_tex, int flat_w, int flat_h, GLuint target, int 
   for (int k = 0; k < 2; k++) brink_[k] = have_brink_ && !instant_ && s.white < 1 ? brink_[k] + (brink[k] - brink_[k]) * std::min(dt * 5, 1.0f) : brink[k];
   have_brink_ = true;
   const float end = window_[3] - brink_[0] * std::max(south(g_pitch) - south(kUsualPitch), 0.0f);
-  const bool sky = s.y0 < 0 && !s.falls && !s.grove;  // north of the world the clouds go on, one may see more of them
+  const bool sky = (slides ? slide.area[1] - kHd2dMargin * 8 : s.y0) < 0 && !s.falls && !s.grove;  // north of the world the clouds go on, one may see more of them
   if (sky && g_pitch < kUsualPitch - 0.005f) shown[1] -= 350;
   auto start = [&](float shift) { return window_[1] + (sky || s.sky_end ? 0 : brink_[1] * std::max(north(g_pitch, shift) - north(kUsualPitch, shift), 0.0f)); };
   float cy = std::max(std::min(view_y + 6, end - low - 2), start(0) + reach(0, kBelow));
-  cy = std::max(cy, s.focus_y + 6 - low);  // Link's feet and
-  const float air = 36 + std::min(std::max(s.focus_y - window_[1], 0.0f) * 0.12f, 16.0f);  // more space the further he is from the border
+  cy = std::max(cy, feet_y + 6 - low);  // Link's feet and
+  const float air = 36 + std::min(std::max(feet_y - window_[1], 0.0f) * 0.12f, 16.0f);  // more space the further he is from the border
   float up = 0;
-  if (cy > s.focus_y + reach(0, air)) {     // his head have to stay in the picture
-    while (up < kMostShift && start(up) + reach(up, kBelow) > s.focus_y + reach(up, air)) up += 1 / 256.0f;
-    cy = s.focus_y + reach(up, air);
+  if (cy > feet_y + reach(0, air)) {     // his head have to stay in the picture
+    while (up < kMostShift && start(up) + reach(up, kBelow) > feet_y + reach(up, air)) up += 1 / 256.0f;
+    cy = feet_y + reach(up, air);
   }
   // Widths, as multiples of half_w: at the far end of the picture and where Link is.
-  const float far_end = 1 + reach(up, kBelow) * std::cos(g_pitch) / dist, here = 1 + (cy - s.focus_y) * std::cos(g_pitch) / dist;
+  const float far_end = 1 + reach(up, kBelow) * std::cos(g_pitch) / dist, here = 1 + (cy - feet_y) * std::cos(g_pitch) / dist;
   const float left = window_[0] + far_end * half_w, right = window_[2] - far_end * half_w;
   // The far corners reach the border first. The lens moves sideways on the way there, so that the
   // camera can follow Link further and less of the map gets lost where he walks.
@@ -2349,7 +2405,7 @@ bool Renderer::Draw(GLuint flat_tex, int flat_w, int flat_h, GLuint target, int 
   const float first = left - kMostShift * bend, last = right + kMostShift * bend, way = std::min((last - first) / 2, 110.0f);
   auto ease = [&](float past) { float t = std::min(std::max(past / std::max(way, 1.0f), 0.0f), 1.0f); return left < right ? kMostShift * t * t * (3 - 2 * t) : 0; };
   auto space = [](float to_border) { return std::min(std::max(to_border * 0.35f, 16.0f), 56.0f); };
-  const float see_left = s.focus_x - space(s.focus_x - window_[0]), see_right = s.focus_x + space(window_[2] - s.focus_x);  // has to be in the picture
+  const float see_left = feet_x - space(feet_x - window_[0]), see_right = feet_x + space(window_[2] - feet_x);  // has to be in the picture
   float side = ease(view_x - (last - way)) - ease(first + way - view_x);
   side = std::max(side, std::min((see_right - here * half_w - right) / room, kMostShift));
   side = std::min(side, std::max((see_left + here * half_w - left) / room, -kMostShift));
@@ -2357,6 +2413,13 @@ bool Renderer::Draw(GLuint flat_tex, int flat_w, int flat_h, GLuint target, int 
   const float middle = side * half_w * (1 - here);  // of what one sees where Link is, from cx
   cx = std::max(cx, see_right - here * half_w - middle);
   cx = std::min(cx, see_left + here * half_w - middle);
+  if (glide_ < 1) {
+    const float t = glide_ * glide_ * (3 - 2 * glide_);
+    auto mix = [&](float from, float to) { return from + (to - from) * t; };
+    cx = mix(glide_from_.x, cx), cy = mix(glide_from_.y, cy), side = mix(glide_from_.side, side), up = mix(glide_from_.up, up), dist = mix(glide_from_.dist, dist);
+    half_h = kTanHalfFov * dist, half_w = half_h * aspect;
+  }
+  pose_ = { cx, cy, side, up, dist };
 
   Vec3 at = { cx, smooth_ground_ * kStretch, cy + smooth_ground_ };
   Vec3 lens = { side * half_w, up * half_h * std::cos(g_pitch), -up * half_h * std::sin(g_pitch) };

@@ -1125,6 +1125,7 @@ void Sprite_Main() {  // 868328
     drag_player_x = drag_player_y = 0;
   Oam_ResetRegionBases();
   Garnish_ExecuteUpperSlots();
+  Hd2d_DrawWhole(kHd2dOwner_Follower, &Follower_Main);
   Hd2d_BeginEntity(kHd2dOwner_Follower, 0);
   Follower_Main();
   Hd2d_EndEntity();

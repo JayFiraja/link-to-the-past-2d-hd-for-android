@@ -78,6 +78,17 @@ typedef struct Hd2dJump {
   float left;          // how much of the fall is left, in any unit
 } Hd2dJump;
 
+// Link walks over the border into the next area. The game stands still while it loads that one, then it moves the
+// picture there, and him only at the very end. Here it is known from the first moment on where both come to rest.
+typedef struct Hd2dSlide {
+  bool on;
+  uint32_t id;             // changes with every border
+  float area[4];           // the next area: left, top, right, bottom
+  float view_x, view_y;    // the centre of the original camera there
+  float focus_x, focus_y;  // and Link's feet
+  float seconds;           // it takes him to get there. 0: the picture only fades out and stays where it is, as before the woods
+} Hd2dSlide;
+
 // A stone or bush that is being carried or thrown, or that a crab hides under.
 typedef struct Hd2dStone {
   float x, y;       // overworld position of the ground below its centre
@@ -226,6 +237,7 @@ typedef struct Hd2dScene {
   bool deep_in;               // so far that nothing of him shows any more
   bool in_pipe;               // he is on his way through a pipe, nobody sees him
   Hd2dJump jump;
+  Hd2dSlide slide;
 
   int num_parts;
   Hd2dPart parts[kHd2dMaxParts];
@@ -242,6 +254,7 @@ typedef struct Hd2dScene {
 // Called around each entity's update so its hardware sprites can be attributed to it.
 void Hd2d_BeginEntity(int owner, int index);
 void Hd2d_EndEntity(void);
+void Hd2d_DrawWhole(int owner, void (*draw)(void));  // before draw itself, which leaves out what is beyond the 2D picture
 void Hd2d_KeepLink(int first);   // the cape is about to hide the 12 pieces of Link that begin there
 void Hd2d_BeginFrame(void);
 void Hd2d_BoulderStarts(int k);  // sprite k is a new boulder
